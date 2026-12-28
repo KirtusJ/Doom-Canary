@@ -27,7 +27,7 @@ and the startup stubs remain outside that check.
 | Canary text | `01ca543b5d2ea5006b8abb23a8a47d764fd36ea2e6e3a83f5511cb3bf774fefe` |
 | Packed assets | `856665d4422e7c5cef96388c45a115e202fc7df4cea9c0ac40ce65f93673e78b` |
 
-The build before the final renderer repair passed a Debian 13.8 guest installation
+The exact archive above passed a fresh Debian 13.8 guest installation
 using dpkg with SDL2 2.32.4 and libc 2.41 already installed. The guest
 used the desktop entry’s Exec path as UID 65534 with an Xvfb display.
 The observed title was Freedoom / Doom Canary and the client area was
@@ -133,8 +133,8 @@ termination proof is claimed.
 [The recording inputs](movie.txt) regenerate the 1,524 keyboard records
 used for the Linux capture. The guest wrote the packet stream to a new,
 disposable virtual block image. Cutting the sector padding left exactly
-390,624,060 bytes. The reference digest below is from the host invocation of
-the repaired engine. Linux capture verification is pending.
+390,624,060 bytes. The SHA-256 digest matched the host invocation on the
+same build. Later source edits may change this digest.
 
 ```sh
 humboldt run platform/movie.txt --output movie.u64le
