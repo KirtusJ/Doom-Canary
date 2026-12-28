@@ -1,0 +1,153 @@
+# Humboldt ELF64 linker for a checked Canary module.
+# The Linux loader supplies the library addresses. The door table is
+# made read-only after relocation. No memory is both writable and executable.
+const BASE = 4194304
+const DYN = 4096
+const GOT = 5120
+const TEXT = 8192
+const GAME = 16777216
+const TEMP = 33554432
+const DATA = 67108864
+const CAP = 67108864
+const SYM = 896
+const REL = 1920
+const HASH = 2944
+const STR = 3136
+const START = 704
+
+data INTERP = "/lib64/ld-linux-x86-64.so.2\0"
+data LIBS = "\0libc.so.6\0libSDL2-2.0.so.0\0"
+# Linux ABI startup calls __libc_start_main(main, argc, argv, 0, 0, fini, sp).
+# main forwards the linker-supplied door table and memory spans to desktop_entry().
+# These are fixed runtime entry veneers, outside the game and checker.
+data ENTRY = 31 ed 49 89 d1 5e 48 89 e2 48 83 e4 f0 50 54 45 31 c0 31 c9
+             bf 00 00 00 00 ff 15 00 00 00 00 f4
+data MAIN = b9 00 00 00 00 bf 00 00 00 00 be 00 00 00 00 ba 00 00 00 00 e9 00 00 00 00
+
+fn segment(b, i, spec, flags) {
+    h = 64 + 56 * i
+    set4(b,h,get4(spec,0))
+    set4(b,h+4,flags)
+    set8(b,h+8,get4(spec,4))
+    set8(b,h+16,get4(spec,8))
+    set8(b,h+24,get4(spec,8))
+    set8(b,h+32,get4(spec,12))
+    set8(b,h+40,get4(spec,16))
+    set8(b,h+48,4096)
+}
+fn seg(t,off,size,total) {
+    s=bytes(20)
+    set4(s,0,t)
+    set4(s,4,off)
+    set4(s,8,BASE+off)
+    set4(s,12,size)
+    set4(s,16,total)
+    return s
+}
+fn headers(b, end, assets) {
+    paste(b,0,"\x7fELF\x02\x01\x01")
+    set2(b,16,2) set2(b,18,62) set4(b,20,1)
+    set8(b,24,BASE+START) set8(b,32,64)
+    set2(b,52,64) set2(b,54,56) set2(b,56,10)
+    segment(b,0,seg(6,64,560,560),4)
+    paste(b,640,INTERP)
+    segment(b,1,seg(3,640,len(INTERP),len(INTERP)),4)
+    segment(b,2,seg(1,0,DYN,DYN),5)
+    segment(b,3,seg(1,DYN,4096,4096),6)
+    segment(b,4,seg(1,TEXT,end-TEXT,end-TEXT),5)
+    m=seg(1,end,0,33554448)
+    set4(m,8,GAME)
+    segment(b,5,m,6)
+    d=seg(1,end,assets,CAP)
+    set4(d,8,DATA)
+    segment(b,6,d,6)
+    segment(b,7,seg(2,DYN,192,192),6)
+    segment(b,8,seg(1685382481,0,0,0),6)
+    segment(b,9,seg(1685382482,DYN,4096,4096),4)
+}
+fn tag(b,i,t,v) {
+    set8(b,DYN+i*16,t)
+    set8(b,DYN+i*16+8,v)
+}
+fn imports(b,names) {
+    paste(b,STR,LIBS)
+    at=len(LIBS)
+    i=0
+    start=0
+    while start < len(names) {
+        end=find(names,0,start)
+        word=names[start:end]
+        if i >= 41 or at + len(word) >= 960 { stop("import capacity") }
+        paste(b,STR+at,word)
+        symbol=SYM+24*(i+1)
+        set4(b,symbol,at)
+        b[symbol+4]=18
+        set8(b,REL+i*24,BASE+GOT+i*8)
+        set8(b,REL+i*24+8,(i+1)*4294967296+6)
+        at+=len(word)+1
+        i+=1
+        start=end+1
+    }
+    set4(b,HASH,1)
+    set4(b,HASH+4,i+1)
+    tag(b,0,1,1) tag(b,1,1,11)
+    tag(b,2,4,BASE+HASH)
+    tag(b,3,5,BASE+STR)
+    tag(b,4,6,BASE+SYM)
+    tag(b,5,10,at)
+    tag(b,6,11,24)
+    tag(b,7,7,BASE+REL)
+    tag(b,8,8,24*i)
+    tag(b,9,9,24)
+    tag(b,10,30,8)
+}
+fn symbol(obj, name) {
+    sh=get8(obj,40)
+    sy=get8(obj,sh+2*64+24)
+    st=get8(obj,sh+3*64+24)
+    for i in 0 .. get8(obj,sh+2*64+32)/24 {
+        h=sy+i*24
+        s=st+get4(obj,h)
+        if obj[s:find(obj,0,s)] == name and get2(obj,h+6)==1 { return get8(obj,h+8) }
+    }
+    stop("missing Canary entry")
+}
+# Read doors in their emitted order to avoid maintaining two symbol lists.
+fn door_names(src) {
+    names="__libc_start_main\0"
+    at=0
+    while at < len(src) {
+        end=find(src,10,at)
+        line=src[at:end]
+        start=0
+        while start < len(line) and line[start] == 32 { start+=1 }
+        if start+5 < len(line) and line[start:start+5] == "door " {
+            names=join(names,line[start+5:find(line,40,start+5)],"\0")
+        }
+        at=end+1
+    }
+    return names
+}
+fn main(obj,assets,doors) {
+    if obj[0:7] != "\x7fELF\x02\x01\x01" or get2(obj,18)!=62 or get2(obj,16)!=1 { stop("expected an ELF64 x86-64 Canary object") }
+    if len(assets)>CAP { stop("asset size exceeds contract") }
+    sh=get8(obj,40)
+    pos=get8(obj,sh+64+24)
+    n=get8(obj,sh+64+32)
+    end=(TEXT+n+4095) & -4096
+    if end+BASE >= GAME { stop("code segment too large") }
+    b=bytes(TEXT)
+    headers(b,end,len(assets))
+    imports(b,door_names(doors))
+    paste(b,START,ENTRY)
+    m=START+len(ENTRY)
+    set4(b,START+21,BASE+m)
+    set4(b,START+27,GOT-START-31)
+    paste(b,m,MAIN)
+    set4(b,m+1,TEMP)
+    set4(b,m+6,BASE+GOT+8)
+    set4(b,m+11,GAME)
+    set4(b,m+16,DATA)
+    set4(b,m+21,TEXT+symbol(obj,"desktop_entry")-m-len(MAIN))
+    put(b,obj[pos:pos+n],bytes(end-TEXT-n),assets)
+}

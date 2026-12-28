@@ -1,0 +1,105 @@
+# Deterministic Debian binary package. Both tar members are uncompressed.
+# uid, gid and mtime stay zero. No install hooks, symlinks or downloads.
+fn octal(b,at,width,n) {
+    for i in 1 .. width {
+        b[at+width-1-i]=48+(n & 7)
+        n=n>>3
+    }
+    if n!=0 { stop("archive field overflow") }
+}
+fn header(name,mode,size,flag) {
+    if len(name)>100 { stop("ustar filename too long") }
+    h=bytes(512)
+    paste(h,0,name)
+    octal(h,100,8,mode)
+    octal(h,108,8,0)
+    octal(h,116,8,0)
+    octal(h,124,12,size)
+    octal(h,136,12,0)
+    paste(h,148,"        ")
+    h[156]=flag
+    paste(h,257,"ustar\x0000")
+    paste(h,265,"root")
+    paste(h,297,"root")
+    sum=0
+    for i in 0 .. 512 { sum+=h[i] }
+    octal(h,148,7,sum)
+    return h
+}
+fn add(items,path,mode,body) {
+    i=items[0]
+    entry=list(2)
+    flag='0'
+    if mode==0 { flag='5' mode=493 }
+    entry[0]=header(path,mode,len(body),flag)
+    entry[1]=body
+    items[i+1]=entry
+    items[0]=i+1
+}
+fn folder(items,path) { add(items,path,0,"") }
+fn tar(items) {
+    total=1024
+    for i in 1 .. items[0]+1 {
+        total+=512+((len(items[i][1])+511) & -512)
+    }
+    result=bytes(total)
+    at=0
+    for i in 1 .. items[0]+1 {
+        item=items[i]
+        paste(result,at,item[0])
+        paste(result,at+512,item[1])
+        at+=512+((len(item[1])+511) & -512)
+    }
+    return result
+}
+fn member(name,blob) {
+    h=bytes(60)
+    for i in 0 .. 58 { h[i]=' ' }
+    paste(h,0,name)
+    h[16]='0' h[28]='0' h[34]='0'
+    paste(h,40,"100644")
+    paste(h,48,decimal(len(blob)))
+    h[58]=96 h[59]=10
+    put(h,blob)
+    if len(blob) & 1 { put("\n") }
+}
+fn source(path) {
+    content=read(path)
+    if kind(content)==0 { stop("missing file ",path) }
+    return content
+}
+fn documentation(items,name,path) {
+    add(items,join("./usr/share/doc/doom-canary/",name),420,source(path))
+}
+fn main(game) {
+    if game[0:4]!="\x7fELF" { stop("expected Linux executable") }
+    control=list(2)
+    control[0]=0
+    add(control,"./control",420,source("packaging/control"))
+    files=list(32)
+    files[0]=0
+    folder(files,"./usr/")
+    folder(files,"./usr/bin/")
+    add(files,"./usr/bin/doom-canary",493,game)
+    folder(files,"./usr/share/")
+    folder(files,"./usr/share/applications/")
+    add(files,"./usr/share/applications/doom-canary.desktop",420,source("packaging/doom-canary.desktop"))
+    folder(files,"./usr/share/icons/")
+    folder(files,"./usr/share/icons/hicolor/")
+    folder(files,"./usr/share/icons/hicolor/scalable/")
+    folder(files,"./usr/share/icons/hicolor/scalable/apps/")
+    add(files,"./usr/share/icons/hicolor/scalable/apps/doom-canary.svg",420,source("packaging/doom-canary.svg"))
+    folder(files,"./usr/share/doc/")
+    folder(files,"./usr/share/doc/doom-canary/")
+    doc=join("Doom Canary engine and platform\nGNU General Public License v2 or later\n\n",source("LICENSE"),
+        "\n\nFreedoom assets\n",source("credits/COPYING.txt"),
+        "\n\nCanary and Humboldt build tools\n",source("packaging/toolchain-license.txt"))
+    add(files,"./usr/share/doc/doom-canary/copyright",420,doc)
+    documentation(files,"README.md","README.md")
+    documentation(files,"CREDITS.txt","credits/CREDITS.txt")
+    documentation(files,"CREDITS-MUSIC.txt","credits/CREDITS-MUSIC.txt")
+    put("!<arch>\n")
+    member("debian-binary","2.0\n")
+    member("control.tar",tar(control))
+    member("data.tar",tar(files))
+}

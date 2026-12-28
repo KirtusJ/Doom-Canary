@@ -1,0 +1,8 @@
+assets.bin
+engine.txt
+engine.canary
+desktop.o
+desktop.canary
+doom-canary
+__pycache__/
+*.pyc

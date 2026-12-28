@@ -1,0 +1,99 @@
+fn notice(a: write u32[4194304], d: read u8[67108864])
+    result = a[66098]
+    if result == 0 -> choose
+    a[66098] = 0
+    result += 5
+    a[66308] = result
+    a[66309] = 70
+  link choose
+    time = a[66309]
+    if time == 0 -> game
+    time -= 1
+    a[66309] = time
+    text = a[66308]
+    -> paint
+  link game
+    mode = a[66300]
+    if mode != 0 -> done
+    hp = a[65540]
+    if hp == 0 -> restart
+    text = a[65558]
+    if text == 0 -> done
+    -> paint
+  link restart
+    text = 9
+  link paint
+    label(a, d, text, 4, 4)
+  link done
+    return
+
+fn boot(a: write u32[4194304], d: read u8[67108864])
+    a[66300] = 1
+    a[66312] = 68
+    a[66313] = 1
+    blit(a, d, 101, 0, 0)
+    return
+
+fn play(a: write u32[4194304], d: read u8[67108864], keys, edge)
+    esc = edge & 524288
+    if esc != 0 -> pause
+    health = a[65540]
+    if health != 0 -> live
+    retry = edge & 1048704
+    if retry == 0 -> live
+    map = a[67003]
+    skill = a[67004]
+    start_level(a, d, map, skill)
+    return
+  link live
+    tab = edge & 262144
+    if tab == 0 -> action
+    state = a[66307]
+    state ^= 1
+    a[66307] = state
+  link action
+    game_tick(a, keys)
+    goal = a[65551]
+    if goal == 0 -> done
+    a[66300] = 7
+    map = a[67003]
+    id = 69 if map < 36 else 71
+    a[66312] = id
+    a[66313] = 1
+    return
+  link pause
+    a[66300] = 2
+    a[66301] = 0
+  link done
+    return
+
+fn tick(a: write u32[4194304], d: read u8[67108864], keys)
+    old = a[66303]
+    edge = keys ^ old
+    edge &= keys
+    a[66303] = keys
+    tic = a[66302]
+    tic += 1
+    a[66302] = tic
+    mode = a[66300]
+    if mode == 0 -> in_game
+    menu_keys(a, d, edge)
+    -> redraw
+  link in_game
+    play(a, d, keys, edge)
+  link redraw
+    page = a[66300]
+    if page == 0 -> scene
+    draw_menu(a, d)
+    -> finish
+  link scene
+    draw_game(a, d)
+    mapview = a[66307]
+    if mapview == 0 -> finish
+    automap(a, d)
+  link finish
+    notice(a, d)
+    audio(a, d)
+    water_sound(a)
+    music(a, d)
+    return

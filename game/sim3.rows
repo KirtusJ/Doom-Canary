@@ -1,0 +1,565 @@
+# Projectiles occupy ordinary thing slots so the view and simulation use
+# the same occlusion rules. +9/+10 = x/y step, +11/+12 = z and dz Q24.8,
+# +13 = shooter, +14 = direct damage, +15 = sprite elevation.
+fn sim_lower(m, x, y) -> u64
+    u: i64 = sin8192(m)
+    v: i64 = cos8192(m)
+    u *= x
+    v *= y
+    if u <= v -> yes
+    return 0
+  link yes
+    return 1
+
+fn sim_heading(dx: i64, dy: i64) -> u64
+    signs: local u64[2]
+    signs[0] = dx
+    signs[1] = dy
+    x = sim_abs(dx)
+    y = sim_abs(dy)
+    low = 0
+    high = 2048
+  link bisect
+    m = high + low
+    m >>= 1
+    if m == low -> reflect
+    test = sim_lower(m, x, y)
+    if test != 0 -> left
+    high = m
+    -> bisect
+  link left
+    low = m
+    -> bisect
+  link reflect
+    sx: i64 = signs[0]
+    if sx >= 0 -> south
+    m = 4096 - m
+  link south
+    sy: i64 = signs[1]
+    if sy >= 0 -> done
+    m = 8192 - m
+  link done
+    m &= 8191
+    return m
+
+fn sim_speed(kind) -> i64
+    if kind == 5110 -> water
+    if kind <= 5103 -> fast
+    if kind == 5106 -> medium
+    return 10
+  link medium
+    return 15
+  link fast
+    return 20
+  link water
+    return 24
+
+fn sim_height(a: read u32[4194304], owner) -> i64
+    if owner != 65536 -> monster
+    z: i32 = a[65561]
+    -> done
+  link monster
+    owner &= 4194288
+    sec = a[owner + 5]
+    sec &= 4095
+    sec <<= 3
+    z: i32 = a[sec + 262144]
+  link done
+    h: i64 = z
+    h += 32
+    return h
+
+fn sim_trajectory(a: write u32[4194304], p, target, speed: i64)
+    p &= 4194288
+    tx: i32 = a[p]
+    ty: i32 = a[p + 1]
+    x: i64 = tx
+    y: i64 = ty
+    denom = sim_range(a, target, x, y)
+    if denom == 0 -> done
+    h: i64 = sim_height(a, target)
+    p &= 4194288
+    vz: i32 = a[p + 11]
+    z: i64 = vz
+    h <<= 8
+    h -= z
+    h *= speed
+    if h < 0 -> lower
+    n: u64 = h
+    if denom == 0 -> done
+    n /= denom
+    a[p + 12] = n
+    return
+  link lower
+    h = 0 - h
+    m: u64 = h
+    if denom == 0 -> done
+    m /= denom
+    m = 0 - m
+    a[p + 12] = m
+  link done
+    return
+
+fn sim_muzzle(a: write u32[4194304], p, angle, speed: i64)
+    co: i64 = cos8192(angle)
+    si: i64 = sin8192(angle)
+    co *= speed
+    si *= speed
+    co += 32768
+    si += 32768
+    co >>= 16
+    si >>= 16
+    p &= 4194288
+    a[p + 9] = co
+    a[p + 10] = si
+    angle *= 360
+    angle >>= 13
+    a[p + 2] = angle
+    return
+
+fn sim_launch(a: write u32[4194304], owner, kind, angle, damage, target)
+    a[65581] = target
+    p = sim_slot(a, kind)
+    if p == 0 -> done
+    p &= 4194288
+    owner &= 4194288
+    x = a[owner]
+    y = a[owner + 1]
+    a[p] = x
+    a[p + 1] = y
+    sec = a[owner + 5]
+    if owner != 65536 -> spawn
+    sec = a[65539]
+  link spawn
+    a[p + 5] = sec
+    a[p + 8] = 120
+    a[p + 13] = owner
+    a[p + 14] = damage
+    a[p + 15] = 32
+    h: i64 = sim_height(a, owner)
+    h <<= 8
+    p &= 4194288
+    a[p + 11] = h
+    speed: i64 = sim_speed(kind)
+    sim_muzzle(a, p, angle, speed)
+    aim = a[65581]
+    if aim == 0 -> done
+    sim_trajectory(a, p, aim, speed)
+  link done
+    return
+
+fn sim_strike(a: write u32[4194304], p, target)
+    p &= 4194288
+    t = a[p + 3]
+    damage = a[p + 14]
+    a[p + 8] = 6
+    a[p + 3] = 5107
+    if target == 0 -> splash
+    if target == 65536 -> player
+    sim_hurt(a, target, damage)
+    -> splash
+  link player
+    sim_damage(a, damage)
+  link splash
+    if t == 5101 -> rocket
+    if t == 5103 -> bfg
+    if t == 5110 -> water
+    return
+  link rocket
+    p &= 4194288
+    a[p + 8] = 12
+    a[p + 3] = 5111
+    a[65548] = 16
+    sim_blast(a, p, 128, 1)
+    return
+  link bfg
+    p &= 4194288
+    a[p + 8] = 12
+    a[p + 3] = 5111
+    a[65548] = 16
+    sim_blast(a, p, 400, 0)
+    return
+  link water
+    p &= 4194288
+    a[p + 3] = 5109
+    a[p + 8] = 7
+    sim_blast(a, p, 45, 0)
+    return
+
+fn sim_obstacle(a: read u32[4194304], x: i64, y: i64, z: i64) -> u64
+    p = 131072
+    n = a[67000]
+    n <<= 4
+    n += 131072
+  link loop
+    if p >= n -> clear
+    if p >= 262144 -> clear
+    near = sim_near(a, p, x, y, 12)
+    if near == 0 -> more
+    p &= 4194288
+    sec = a[p + 5]
+    if sec >= 4096 -> solid
+    sec <<= 3
+    f: i32 = a[sec + 262144]
+    c: i32 = a[sec + 262145]
+    lo: i64 = f
+    hi: i64 = c
+    if z <= lo -> solid
+    if z >= hi -> solid
+    front = a[p + 4]
+    front &= 4095
+    front <<= 3
+    g: i32 = a[front + 262144]
+    h: i32 = a[front + 262145]
+    bot: i64 = g
+    top: i64 = h
+    if z <= bot -> solid
+    if z >= top -> solid
+  link more
+    p += 16
+    -> loop
+  link solid
+    return 1
+  link clear
+    return 0
+
+fn sim_contact(a: read u32[4194304], owner, x: i64, y: i64, z: i64) -> u64
+    if owner == 65536 -> monsters
+    px: i32 = a[65536]
+    py: i32 = a[65537]
+    pz: i32 = a[65561]
+    dx: i64 = px
+    dy: i64 = py
+    dz: i64 = pz
+    dx -= x
+    dy -= y
+    dz = z - dz
+    if dx < -22 -> monsters
+    if dx > 22 -> monsters
+    if dy < -22 -> monsters
+    if dy > 22 -> monsters
+    if dz < 0 -> monsters
+    if dz > 56 -> monsters
+    return 65536
+  link monsters
+    q = 294912
+    n = a[65580]
+    n <<= 4
+    n += 294912
+  link loop
+    if q >= n -> none
+    if q >= 327680 -> none
+    if q == owner -> more
+    hp = a[q + 6]
+    if hp == 0 -> more
+    u: i32 = a[q]
+    v: i32 = a[q + 1]
+    xx: i64 = u
+    yy: i64 = v
+    xx -= x
+    yy -= y
+    if xx < -26 -> more
+    if xx > 26 -> more
+    if yy < -26 -> more
+    if yy > 26 -> more
+    s = a[q + 5]
+    s &= 4095
+    s <<= 3
+    h: i32 = a[s + 262144]
+    f: i64 = h
+    f = z - f
+    if f < 0 -> more
+    if f > 64 -> more
+    return q
+  link more
+    q += 16
+    -> loop
+  link none
+    return 0
+
+fn sim_missile(a: write u32[4194304], p)
+    p &= 4194288
+    tx: i32 = a[p]
+    ty: i32 = a[p + 1]
+    tz: i32 = a[p + 11]
+    vx: i32 = a[p + 9]
+    vy: i32 = a[p + 10]
+    vz: i32 = a[p + 12]
+    tx += vx
+    ty += vy
+    tz += vz
+    a[p + 11] = tz
+    tz >>= 8
+    x: i64 = tx
+    y: i64 = ty
+    z: i64 = tz
+    wall = sim_obstacle(a, x, y, z)
+    if wall != 0 -> collision
+    sec = sector_at(a, x, y)
+    p &= 4194288
+    a[p] = x
+    a[p + 1] = y
+    a[p + 5] = sec
+    sec &= 4095
+    sec <<= 3
+    f: i32 = a[sec + 262144]
+    floor: i64 = f
+    h: i64 = z - floor
+    a[p + 15] = h
+    who = a[p + 13]
+    target = sim_contact(a, who, x, y, z)
+    if target == 0 -> done
+    sim_strike(a, p, target)
+    return
+  link collision
+    sim_strike(a, p, 0)
+  link done
+    return
+
+fn sim_transient(a: write u32[4194304], p)
+    p &= 4194288
+    t = a[p + 3]
+    if t < 5101 -> pickup
+    life = a[p + 8]
+    if life <= 1 -> expire
+    life -= 1
+    a[p + 8] = life
+    if t <= 5106 -> missile
+    if t != 5110 -> done
+  link missile
+    sim_missile(a, p)
+    return
+  link expire
+    a[p + 7] = 5
+    return
+  link pickup
+    sim_pickup(a, p)
+  link done
+    return
+
+# One pellet, with independent spread and damage. The first pistol shot
+# tracks the reticle, held fire and shotgun bursts fan out.
+fn sim_pellet(a: write u32[4194304], angle, spread) -> u64
+    if spread == 0 -> aim
+    l = sim_rng(a)
+    r = sim_rng(a)
+    l -= r
+    l *= spread
+    l >>= 1
+    angle += l
+    angle &= 8191
+  link aim
+    target = sim_aim(a, angle, 2048, 3)
+    if target == 0 -> miss
+    random = sim_rng(a)
+    three = 3
+    random %= three
+    random += 1
+    random *= 5
+    sim_hurt(a, target, random)
+    return target
+  link miss
+    return 0
+
+fn sim_gun_switch(a: write u32[4194304], angle)
+    c: i64 = cos8192(angle)
+    s: i64 = sin8192(angle)
+    c >>= 5
+    s >>= 5
+    tx: i32 = a[65536]
+    ty: i32 = a[65537]
+    x: i64 = tx
+    y: i64 = ty
+    x += c
+    y += s
+    sim_trace_switch(a, x, y, 2)
+    return
+
+fn sim_burst(a: write u32[4194304], angle, shots, spread)
+    victim = 0
+  link more
+    p = sim_pellet(a, angle, spread)
+    if p == 0 -> next
+    victim = p
+  link next
+    shots -= 1
+    if shots != 0 -> more
+    if victim == 0 -> missed
+    sim_effect(a, victim, 5108)
+    return
+  link missed
+    sim_gun_switch(a, angle)
+    return
+
+fn sim_fist(a: write u32[4194304], w, angle)
+    target = sim_aim(a, angle, 80, 8)
+    if target == 0 -> done
+    n = sim_rng(a)
+    ten = 10
+    n %= ten
+    n += 1
+    n *= 2
+    if w != 1 -> apply
+    boost = a[65575]
+    if boost == 0 -> apply
+    n *= 10
+  link apply
+    sim_hurt(a, target, n)
+    sim_effect(a, target, 5108)
+  link done
+    return
+
+fn sim_chamber(a: read u32[4194304], w) -> u64
+    if w == 2 -> bullets
+    if w == 3 -> shells
+    if w == 4 -> bullets
+    if w == 5 -> rockets
+    if w == 6 -> cells
+    if w == 7 -> cells
+    if w == 9 -> water
+    if w == 10 -> shells
+    return 0
+  link bullets
+    return 65554
+  link shells
+    return 65555
+  link rockets
+    return 65556
+  link cells
+    return 65557
+  link water
+    return 65582
+
+fn sim_readout(a: write u32[4194304])
+    w = a[65542]
+    slot = sim_chamber(a, w)
+    if slot == 0 -> empty
+    slot &= 4194303
+    supply = a[slot]
+    a[65543] = supply
+    return
+  link empty
+    a[65543] = 0
+    return
+
+fn sim_spend(a: write u32[4194304], w) -> u64
+    slot = sim_chamber(a, w)
+    if slot == 0 -> ok
+    slot &= 4194303
+    supply = a[slot]
+    cost = 1
+    if w == 7 -> bfg
+    if w == 10 -> double
+    if w != 9 -> charge
+    cost = 4
+    -> charge
+  link bfg
+    cost = 40
+    -> charge
+  link double
+    cost = 2
+  link charge
+    if supply < cost -> dry
+    supply -= cost
+    a[slot] = supply
+  link ok
+    return 1
+  link dry
+    a[65548] = 13
+    a[65569] = 8
+    if w == 9 -> stop
+    bullets = a[65554]
+    if bullets == 0 -> melee
+    a[65542] = 2
+    return 0
+  link melee
+    a[65542] = 1
+  link stop
+    return 0
+
+fn sim_shoot(a: write u32[4194304], firstshot)
+    ready = a[65569]
+    if ready != 0 -> done
+    w = a[65542]
+    loaded = sim_spend(a, w)
+    if loaded == 0 -> done
+    angle = a[65538]
+    tic = a[65552]
+    a[65576] = tic
+    a[65544] = 6
+    if w == 1 -> fist
+    if w == 3 -> shotgun
+    if w == 4 -> chain
+    if w == 5 -> rocket
+    if w == 6 -> plasma
+    if w == 7 -> bfg
+    if w == 8 -> saw
+    if w == 9 -> water
+    if w == 10 -> double
+    a[65548] = 1
+    a[65569] = 14
+    -> bullet
+  link chain
+    a[65548] = 1
+    a[65569] = 4
+    a[65544] = 4
+  link bullet
+    spread = 0 if firstshot != 0 else 1
+    sim_burst(a, angle, 1, spread)
+    return
+  link fist
+    a[65548] = 3
+    a[65569] = 18
+    a[65544] = 10
+    sim_fist(a, w, angle)
+    return
+  link saw
+    a[65548] = 7
+    a[65569] = 4
+    sim_fist(a, w, angle)
+    return
+  link shotgun
+    a[65548] = 2
+    a[65569] = 37
+    a[65544] = 28
+    sim_burst(a, angle, 7, 1)
+    return
+  link double
+    a[65548] = 2
+    a[65569] = 52
+    a[65544] = 42
+    sim_burst(a, angle, 20, 2)
+    return
+  link rocket
+    a[65548] = 4
+    a[65569] = 20
+    kind = 5101
+    power = 20
+    -> launch
+  link plasma
+    a[65548] = 5
+    a[65569] = 3
+    kind = 5102
+    power = 5
+    -> launch
+  link bfg
+    a[65548] = 6
+    a[65569] = 30
+    kind = 5103
+    power = 100
+    -> launch
+  link water
+    a[65548] = 8
+    a[65569] = 2
+    a[65544] = 3
+    kind = 5110
+    power = 8
+  link launch
+    aim = sim_aim(a, angle, 2048, 10)
+    dice = sim_rng(a)
+    dice &= 7
+    dice += 1
+    power *= dice
+    sim_launch(a, 65536, kind, angle, power, aim)
+  link done
+    return

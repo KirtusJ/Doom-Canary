@@ -1,0 +1,260 @@
+# 66300 is the active page. Input here is a rising edge, never autorepeat.
+# This keeps HOLD FIRE on a transition from approving the next screen.
+fn start_level(a: write u32[4194304], d: read u8[67108864], map, skill)
+    unpack_level(a, d, map, skill)
+    game_reset(a)
+    line = 0
+  link clear_seen
+    a[line + 820000] = 0
+    line += 1
+    if line < 8192 -> clear_seen
+    a[66300] = 0
+    a[66304] = map
+    a[66305] = skill
+    a[66306] = 1
+    a[66307] = 0
+    a[66308] = 0
+    a[66309] = 0
+    a[66312] = map
+    a[66313] = 1
+    return
+
+fn complete(a: write u32[4194304], d: read u8[67108864])
+    map = a[67003]
+    secret = a[65551]
+    if map >= 36 -> phase2
+    nine = 9
+    mission = map % nine
+    if mission == 7 -> ending
+    if mission == 8 -> return_trip
+    if secret == 2 -> detour
+    -> ordinary
+  link return_trip
+    if map == 8 -> ep1
+    if map == 17 -> ep2
+    if map == 26 -> ep3
+    map = 30
+    -> carry
+  link ep1
+    map = 3
+    -> carry
+  link ep2
+    map = 14
+    -> carry
+  link ep3
+    map = 24
+    -> carry
+  link detour
+    map -= mission
+    map += 8
+    -> carry
+  link phase2
+    if map == 65 -> ending
+    if secret != 2 -> no_detour
+    if map == 50 -> first_secret
+    if map == 66 -> second_secret
+  link no_detour
+    if map < 66 -> ordinary
+    map = 51
+    -> carry
+  link first_secret
+    map = 66
+    -> carry
+  link second_secret
+    map = 67
+    -> carry
+  link ordinary
+    map += 1
+  link carry
+    i = 0
+  link save
+    v = a[i + 65536]
+    a[i + 66500] = v
+    i += 1
+    if i < 90 -> save
+    skill = a[67004]
+    start_level(a, d, map, skill)
+    i = 4
+  link restore
+    if i <= 7 -> copy
+    if i == 17 -> copy
+    if i == 18 -> copy
+    if i == 19 -> copy
+    if i == 20 -> copy
+    if i == 21 -> copy
+    if i == 38 -> copy
+    if i == 42 -> copy
+    if i != 46 -> next
+  link copy
+    v2 = a[i + 66500]
+    a[i + 65536] = v2
+  link next
+    i += 1
+    if i < 47 -> restore
+    return
+  link ending
+    a[66300] = 1
+    a[66306] = 0
+    a[66312] = 68
+    a[66313] = 1
+    return
+
+fn menu_select(a: write u32[4194304], d: read u8[67108864], mode)
+    k = a[66301]
+    a[65548] = 14
+    if mode == 3 -> skills
+    if mode == 4 -> start
+    if mode == 5 -> main
+    if mode == 6 -> option
+    if mode == 7 -> next
+    if mode == 8 -> quit
+    if k == 0 -> episodes
+    if k == 1 -> options
+    if k == 2 -> load
+    if k == 3 -> save
+    if k == 4 -> help
+    a[66300] = 8
+    return
+  link main
+    a[66300] = 2
+    a[66301] = 0
+    return
+  link episodes
+    a[66300] = 3
+    a[66301] = 0
+    a[66304] = 0
+    return
+  link skills
+    a[66300] = 4
+    a[66301] = 2
+    return
+  link start
+    map = a[66304]
+    k += 1
+    start_level(a, d, map, k)
+    return
+  link options
+    a[66300] = 6
+    a[66301] = 0
+    return
+  link option
+    k &= 1
+    b = a[k + 66310]
+    b ^= 1
+    a[k + 66310] = b
+    return
+  link help
+    a[66300] = 5
+    return
+  link save
+    live = a[66306]
+    if live == 0 -> inactive
+    a[66300] = 0
+    a[66097] = 1
+    return
+  link inactive
+    a[66308] = 30
+    a[66309] = 50
+    return
+  link load
+    a[66097] = 2
+    return
+  link next
+    complete(a, d)
+    return
+  link quit
+    a[66099] = 1
+    return
+
+fn menu_keys(a: write u32[4194304], d: read u8[67108864], edge)
+    if edge == 0 -> done
+    mode = a[66300]
+    if mode == 1 -> main
+    back = edge & 524288
+    if back != 0 -> escape
+    accept = edge & 1048768
+    if accept != 0 -> pick
+    if mode == 7 -> done
+    if mode == 8 -> done
+    if mode == 5 -> done
+    k = a[66301]
+    side = edge & 12
+    if side == 0 -> vertical
+    if mode == 6 -> pick
+    if mode != 3 -> done
+    low = k * 9
+    high = low + 8
+    if k != 4 -> limits
+    high = 67
+  link limits
+    level = a[66304]
+    if side == 4 -> prev
+    level += 1
+    if level <= high -> chosen
+    level = low
+    -> chosen
+  link prev
+    if level == low -> wrap
+    level -= 1
+    -> chosen
+  link wrap
+    level = high
+  link chosen
+    a[66304] = level
+    a[65548] = 14
+    return
+  link vertical
+    m = edge & 3
+    if m == 0 -> done
+    last = 4
+    if mode != 2 -> settings
+    last = 5
+  link settings
+    if mode != 6 -> move
+    last = 1
+  link move
+    if m == 1 -> up
+    k += 1
+    if k <= last -> update
+    k = 0
+    -> update
+  link up
+    if k == 0 -> wrap_up
+    k -= 1
+    -> update
+  link wrap_up
+    k = last
+  link update
+    a[65548] = 14
+    a[66301] = k
+    if mode != 3 -> done
+    level = k * 9
+    a[66304] = level
+    return
+  link pick
+    menu_select(a, d, mode)
+    return
+  link escape
+    if mode == 4 -> chapter
+    if mode == 7 -> done
+    if mode != 2 -> main
+    live = a[66306]
+    page = 1 if live == 0 else 0
+    a[66300] = page
+    return
+  link chapter
+    a[66300] = 3
+    level = a[66304]
+    nine = 9
+    level /= nine
+    if level < 4 -> select
+    level = 4
+  link select
+    a[66301] = level
+    return
+  link main
+    a[66300] = 2
+    a[66301] = 0
+    a[65548] = 14
+  link done
+    return

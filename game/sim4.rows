@@ -1,0 +1,458 @@
+# Monster thinkers. Stagger expensive sight refreshes by thing number.
+# Each actor keeps its own wake, wind-up, recovery and movement phase.
+fn sim_bearing(a: read u32[4194304], p) -> u64
+    p &= 4194288
+    px: i32 = a[65536]
+    py: i32 = a[65537]
+    x: i32 = a[p]
+    y: i32 = a[p + 1]
+    px -= x
+    py -= y
+    dx: i64 = px
+    dy: i64 = py
+    theta = sim_heading(dx, dy)
+    return theta
+
+fn sim_alert(a: write u32[4194304], p, d) -> u64
+    p &= 4194288
+    phase = p >> 4
+    time = a[65552]
+    phase += time
+    phase &= 7
+    state = a[p + 7]
+    if phase != 0 -> known
+    if state != 0 -> test
+    if d <= 64 -> test
+    shot = a[65576]
+    if shot == 0 -> fov
+    age = time - shot
+    if age <= 35 -> test
+  link fov
+    face = a[p + 2]
+    face <<= 13
+    turn = 360
+    face /= turn
+    heading = sim_bearing(a, p)
+    face -= heading
+    face &= 8191
+    if face <= 2048 -> test
+    if face < 6144 -> asleep
+  link test
+    see = sim_sight(a, p)
+    p &= 4194288
+    a[p + 10] = see
+    if see == 0 -> known
+    if state != 0 -> active
+    a[p + 7] = 1
+    delay = sim_rng(a)
+    delay &= 15
+    delay += 12
+    p &= 4194288
+    a[p + 9] = delay
+  link active
+    return 1
+  link known
+    if state == 0 -> asleep
+    return 1
+  link asleep
+    return 0
+
+fn sim_monster_warp(a: write u32[4194304], p, x: i64, y: i64) -> u64
+    i = 0
+  link lines
+    n = a[65588]
+    if i >= n -> no
+    if i >= 8192 -> no
+    line = a[i + 370000]
+    hit = sim_segments(a, line, x, y, p)
+    if hit != 0 -> portal
+    i += 1
+    -> lines
+  link portal
+    forward = sim_from_front(a, line, p)
+    if forward == 0 -> no
+    line &= 4194288
+    tag = a[line + 8]
+    j = 0
+    count = a[65580]
+  link spots
+    if j >= count -> no
+    if j >= 2048 -> no
+    q = j << 4
+    t = a[q + 294915]
+    if t != 14 -> more
+    sec = a[q + 294917]
+    sec &= 4095
+    s = sec << 3
+    label = a[s + 262150]
+    if tag != label -> more
+    p &= 4194288
+    nx = a[q + 294912]
+    ny = a[q + 294913]
+    angle = a[q + 294914]
+    a[p] = nx
+    a[p + 1] = ny
+    a[p + 2] = angle
+    a[p + 5] = sec
+    a[p + 9] = 18
+    return 1
+  link more
+    j += 1
+    -> spots
+  link no
+    return 0
+
+fn sim_monster_step(a: write u32[4194304], p, x: i64, y: i64) -> u64
+    p &= 4194288
+    sec = a[p + 5]
+    sec &= 4095
+    sec <<= 3
+    f: i32 = a[sec + 262144]
+    z: i64 = f
+    ok = sim_clear(a, x, y, z, 3)
+    if ok == 0 -> no
+    hit = sim_body(a, x, y, z, p)
+    if hit != 0 -> no
+    warped = sim_monster_warp(a, p, x, y)
+    if warped != 0 -> yes
+    target = sector_at(a, x, y)
+    p &= 4194288
+    a[p] = x
+    a[p + 1] = y
+    a[p + 5] = target
+  link yes
+    return 1
+  link no
+    return 0
+
+fn sim_chase(a: write u32[4194304], p, kind)
+    angle = sim_bearing(a, p)
+    face = angle * 360
+    face >>= 13
+    p &= 4194288
+    a[p + 2] = face
+    c: i64 = cos8192(angle)
+    s: i64 = sin8192(angle)
+    stride: i64 = 8
+    if kind == 3002 -> quick
+    if kind == 58 -> quick
+    if kind == 64 -> quick
+    if kind == 3006 -> quick
+    if kind == 66 -> quick
+    -> walk
+  link quick
+    stride = 12
+  link walk
+    c *= stride
+    s *= stride
+    c += 32768
+    s += 32768
+    c >>= 16
+    s >>= 16
+    p &= 4194288
+    tx: i32 = a[p]
+    ty: i32 = a[p + 1]
+    x: i64 = tx
+    y: i64 = ty
+    u: i64 = x + c
+    v: i64 = y + s
+    go = sim_monster_step(a, p, u, v)
+    if go != 0 -> done
+    slide = sim_monster_step(a, p, u, y)
+    if slide != 0 -> done
+    up = sim_monster_step(a, p, x, v)
+  link done
+    return
+
+fn sim_attack(a: write u32[4194304], p, kind, d)
+    see = sim_sight(a, p)
+    if see == 0 -> done
+    roll = sim_rng(a)
+    roll &= 7
+    roll += 1
+    if kind == 9 -> shotgun
+    if kind == 3004 -> rifle
+    if kind == 65 -> rifle
+    if kind == 84 -> rifle
+    if kind == 7 -> shotgun
+    if d < 65 -> melee
+    if kind == 3002 -> done
+    if kind == 58 -> done
+    if kind == 3006 -> done
+    angle = sim_bearing(a, p)
+    invisible = a[65571]
+    if invisible == 0 -> volley
+    deviate = sim_rng(a)
+    deviate *= 4
+    deviate -= 512
+    angle += deviate
+    angle &= 8191
+  link volley
+    if kind == 16 -> rocket
+    if kind == 3005 -> head
+    if kind == 3003 -> baron
+    if kind == 69 -> baron
+    if kind == 68 -> plasma
+    roll *= 3
+    sim_launch(a, p, 5104, angle, roll, 65536)
+    return
+  link head
+    roll *= 5
+    sim_launch(a, p, 5105, angle, roll, 65536)
+    return
+  link baron
+    roll *= 8
+    sim_launch(a, p, 5106, angle, roll, 65536)
+    return
+  link plasma
+    roll *= 5
+    sim_launch(a, p, 5102, angle, roll, 65536)
+    return
+  link rocket
+    roll *= 20
+    sim_launch(a, p, 5101, angle, roll, 65536)
+    return
+  link shotgun
+    roll *= 2
+    a[65548] = 2
+    -> hitscan
+  link rifle
+    a[65548] = 1
+  link hitscan
+    invisible = a[65571]
+    if invisible == 0 -> normal
+    d *= 3
+  link normal
+    roll += 2
+    chance = sim_rng(a)
+    chance *= 6
+    if chance < d -> done
+    sim_damage(a, roll)
+    return
+  link melee
+    roll *= 3
+    sim_damage(a, roll)
+  link done
+    return
+
+fn sim_think(a: write u32[4194304], p)
+    p &= 4194288
+    kind = a[p + 3]
+    if kind == 2035 -> done
+    if kind == 72 -> done
+    if kind == 88 -> done
+    tx: i32 = a[65536]
+    ty: i32 = a[65537]
+    x: i64 = tx
+    y: i64 = ty
+    d = sim_range(a, p, x, y)
+    if d > 1536 -> done
+    active = sim_alert(a, p, d)
+    if active == 0 -> done
+    p &= 4194288
+    wind = p + 8
+    cooldown = p + 9
+    wait = sim_dec(a, cooldown)
+    animation = sim_dec(a, wind)
+    if animation != 0 -> done
+    p &= 4194288
+    state = a[p + 7]
+    a[p + 7] = 1
+    if state == 2 -> strike
+    if wait != 0 -> move
+    see = a[p + 10]
+    if see == 0 -> move
+    if d < 64 -> ready
+    if kind == 3002 -> move
+    if kind == 58 -> move
+    if kind == 3006 -> move
+    if d > 1100 -> move
+  link ready
+    facing = sim_bearing(a, p)
+    facing *= 360
+    facing >>= 13
+    p &= 4194288
+    a[p + 2] = facing
+    a[p + 7] = 2
+    a[p + 8] = 8
+    return
+  link strike
+    delay = sim_rng(a)
+    delay &= 31
+    delay += 32
+    if kind == 65 -> rapid
+    if kind == 7 -> rapid
+    if kind == 68 -> rapid
+    if d >= 64 -> recover
+    delay = 20
+    -> recover
+  link rapid
+    delay = 6
+  link recover
+    p &= 4194288
+    a[p + 9] = delay
+    sim_attack(a, p, kind, d)
+    return
+  link move
+    if d <= 45 -> done
+    tick = a[65552]
+    phase = p >> 4
+    phase += tick
+    phase &= 3
+    if phase != 0 -> done
+    sim_chase(a, p, kind)
+  link done
+    return
+
+fn sim_actor(a: write u32[4194304], p)
+    p &= 4194288
+    state = a[p + 7]
+    if state == 5 -> done
+    if state == 4 -> corpse
+    hp = a[p + 6]
+    if hp == 0 -> item
+    sim_think(a, p)
+    return
+  link item
+    sim_pickup(a, p)
+    return
+  link corpse
+    time = a[p + 8]
+    if time == 0 -> done
+    time -= 1
+    a[p + 8] = time
+    if time != 0 -> done
+    t = a[p + 3]
+    if t != 2035 -> done
+    a[p + 7] = 5
+    a[65548] = 16
+    sim_effect(a, p, 5111)
+    sim_blast(a, p, 128, 1)
+  link done
+    return
+
+fn sim_world(a: write u32[4194304])
+    count = a[67002]
+    fixed = a[65580]
+    i = 0
+  link actors
+    if i >= count -> done
+    if i >= 2048 -> done
+    p = i << 4
+    p += 294912
+    if i >= fixed -> dynamic
+    sim_actor(a, p)
+    -> next
+  link dynamic
+    state = a[p + 7]
+    if state == 5 -> next
+    sim_transient(a, p)
+  link next
+    i += 1
+    -> actors
+  link done
+    return
+
+fn sim_hazards(a: write u32[4194304])
+    current = a[65539]
+    current &= 4095
+    floor = current << 3
+    flag = a[floor + 262149]
+    if flag != 9 -> crush
+    total = a[65583]
+    total += 1
+    a[65583] = total
+    a[floor + 262149] = 0
+  link crush
+    now = a[65552]
+    step = now & 3
+    if step != 0 -> done
+    motion = a[current + 334096]
+    if motion != 8 -> floor
+    hi: i32 = a[floor + 262145]
+    lo: i32 = a[floor + 262144]
+    hi -= lo
+    if hi >= 56 -> floor
+    sim_damage(a, 10)
+  link floor
+    now &= 31
+    if now != 0 -> done
+    sec = a[65539]
+    sec &= 4095
+    sec <<= 3
+    special = a[sec + 262149]
+    if special == 11 -> hurt_exit
+    suit = a[65572]
+    if suit != 0 -> done
+    if special == 4 -> lava
+    if special == 16 -> lava
+    if special == 5 -> slime
+    if special != 7 -> done
+    sim_damage(a, 5)
+    return
+  link slime
+    sim_damage(a, 10)
+    return
+  link lava
+    sim_damage(a, 20)
+    return
+  link hurt_exit
+    health = a[65540]
+    if health <= 30 -> exit
+    sim_damage(a, 20)
+    return
+  link exit
+    a[65551] = 1
+  link done
+    return
+
+fn sim_clocks(a: write u32[4194304])
+    fire = sim_dec(a, 65544)
+    pain = sim_dec(a, 65545)
+    flash = sim_dec(a, 65546)
+    message = sim_dec(a, 65559)
+    cooldown = sim_dec(a, 65569)
+    invul = sim_dec(a, 65570)
+    invis = sim_dec(a, 65571)
+    suit = sim_dec(a, 65572)
+    light = sim_dec(a, 65573)
+    if message != 0 -> done
+    a[65558] = 0
+  link done
+    return
+
+fn game_tick(a: write u32[4194304], keys)
+    last = a[65562]
+    a[65562] = keys
+    edge = keys ^ last
+    edge &= keys
+    tic = a[65552]
+    tic += 1
+    a[65552] = tic
+    a[65577] = 0
+    sim_clocks(a)
+    health = a[65540]
+    if health == 0 -> done
+    sim_doors(a)
+    sim_scroll(a)
+    sim_floor(a)
+    sim_secret(a, edge)
+    sim_select(a, edge)
+    sim_move(a, keys)
+    use = edge & 128
+    if use == 0 -> weapon
+    sim_use(a)
+  link weapon
+    fire = keys & 64
+    if fire == 0 -> recharge
+    newshot = edge & 64
+    sim_shoot(a, newshot)
+    -> world
+  link recharge
+    pressure = sim_grant(a, 65582, 1, 100)
+  link world
+    sim_world(a)
+    sim_hazards(a)
+    sim_readout(a)
+  link done
+    return

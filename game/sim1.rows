@@ -1,0 +1,877 @@
+# Sector actions. 1 raise door, 2 open, 3 down-wait-up lift, 4 lower
+# floor, 5 raise floor to next neighbour, 6 close door, 7 lift returning.
+fn sim_motion(k) -> u64
+    if k == 6 -> crusher
+    if k == 25 -> crusher
+    if k == 49 -> crusher
+    if k == 77 -> crusher
+    if k == 141 -> crusher
+    if k == 9 -> lower
+    if k == 53 -> platform
+    if k == 12 -> light
+    if k == 13 -> light
+    if k == 35 -> light
+    if k == 138 -> light
+    if k == 1 -> raise
+    if k == 4 -> raise
+    if k == 26 -> raise
+    if k == 27 -> raise
+    if k == 28 -> raise
+    if k == 63 -> raise
+    if k == 90 -> raise
+    if k == 105 -> raise
+    if k == 108 -> raise
+    if k == 111 -> raise
+    if k == 114 -> raise
+    if k == 117 -> raise
+    if k == 2 -> open
+    if k == 31 -> open
+    if k == 32 -> open
+    if k == 33 -> open
+    if k == 34 -> open
+    if k == 40 -> open
+    if k == 46 -> open
+    if k == 61 -> open
+    if k == 86 -> open
+    if k == 99 -> open
+    if k == 103 -> open
+    if k == 106 -> open
+    if k == 109 -> open
+    if k == 112 -> open
+    if k == 115 -> open
+    if k == 118 -> open
+    if k == 133 -> open
+    if k == 134 -> open
+    if k == 135 -> open
+    if k == 136 -> open
+    if k == 137 -> open
+    if k == 10 -> lift
+    if k == 62 -> lift
+    if k == 88 -> lift
+    if k == 120 -> lift
+    if k == 121 -> lift
+    if k == 122 -> lift
+    if k == 123 -> lift
+    if k == 19 -> lower
+    if k == 23 -> lower
+    if k == 36 -> lower
+    if k == 37 -> lower
+    if k == 38 -> lower
+    if k == 45 -> lower
+    if k == 60 -> lower
+    if k == 70 -> lower
+    if k == 71 -> lower
+    if k == 82 -> lower
+    if k == 83 -> lower
+    if k == 102 -> lower
+    if k == 5 -> higher
+    if k == 7 -> higher
+    if k == 8 -> higher
+    if k == 14 -> higher
+    if k == 18 -> higher
+    if k == 20 -> higher
+    if k == 22 -> higher
+    if k == 24 -> higher
+    if k == 47 -> higher
+    if k == 56 -> higher
+    if k == 58 -> higher
+    if k == 64 -> higher
+    if k == 68 -> higher
+    if k == 69 -> higher
+    if k == 91 -> higher
+    if k == 100 -> higher
+    if k == 101 -> higher
+    if k == 119 -> higher
+    if k == 127 -> higher
+    if k == 128 -> higher
+    if k == 129 -> higher
+    if k == 130 -> higher
+    if k == 131 -> higher
+    if k == 140 -> higher
+    if k == 3 -> close
+    if k == 16 -> close
+    if k == 75 -> close
+    if k == 107 -> close
+    if k == 110 -> close
+    return 0
+  link raise
+    return 1
+  link open
+    return 2
+  link lift
+    return 3
+  link lower
+    return 4
+  link higher
+    return 5
+  link close
+    return 6
+  link crusher
+    return 8
+  link platform
+    return 10
+  link light
+    return 12
+
+fn sim_target(a: read u32[4194304], sec, motion) -> i64
+    sec &= 4095
+    s = sec << 3
+    f: i32 = a[s + 262144]
+    floor: i64 = f
+    if motion == 6 -> ground
+    best: i64 = 32768
+    if motion == 3 -> low
+    if motion != 4 -> start
+  link low
+    best = floor
+  link start
+    i = 0
+    n = a[67000]
+  link loop
+    if i >= n -> end
+    if i >= 8192 -> end
+    p = i << 4
+    l = a[p + 131076]
+    r = a[p + 131077]
+    if l == sec -> neighbor
+    if r != sec -> more
+    r = l
+  link neighbor
+    if r >= 4096 -> more
+    if r == sec -> more
+    r <<= 3
+    if motion <= 2 -> ceiling
+    y: i32 = a[r + 262144]
+    next: i64 = y
+    if motion != 5 -> update
+    if next <= floor -> more
+    -> update
+  link ceiling
+    h: i32 = a[r + 262145]
+    next: i64 = h
+    next -= 4
+  link update
+    if next >= best -> more
+    best = next
+  link more
+    i += 1
+    -> loop
+  link end
+    if best < 32768 -> found
+  link ground
+    return floor
+  link found
+    return best
+
+fn sim_start(a: write u32[4194304], sec, motion, k)
+    if sec >= 4096 -> done
+    busy = a[sec + 334096]
+    if motion == 12 -> light
+    if busy == 0 -> begin
+    if busy != 6 -> done
+    if motion > 2 -> done
+    -> begin
+  link light
+    bright = 255
+    if k == 35 -> dim
+    if k != 12 -> lit
+    bright = 192
+    -> lit
+  link dim
+    bright = 35
+  link lit
+    sec &= 4095
+    a[sec + 380000] = bright
+    off = sec << 3
+    a[off + 262148] = bright
+    return
+  link begin
+    seek = 4 if motion == 10 else motion
+    target: i64 = sim_target(a, sec, seek)
+    sec &= 4095
+    s = sec << 3
+    f: i32 = a[s + 262144]
+    floor: i64 = f
+    if motion == 8 -> crusher
+    if motion > 2 -> go
+    if target <= floor -> done
+    -> go
+  link crusher
+    target = floor + 8
+    high: i32 = a[s + 262145]
+    floor: i64 = high
+    speed = 1
+    if k == 6 -> fastcrush
+    if k != 77 -> record
+  link fastcrush
+    speed = 2
+    -> record
+  link go
+    speed = 2
+    if motion == 3 -> lift
+    if k == 36 -> fast
+    if k == 71 -> fast
+    if k < 99 -> record
+    if k == 103 -> record
+    -> fast
+  link lift
+    speed = 4
+    if k < 120 -> record
+  link fast
+    speed = 8
+  link record
+    a[sec + 330000] = target
+    a[sec + 334096] = motion
+    a[sec + 338192] = floor
+    a[sec + 342288] = 0
+    a[sec + 346384] = speed
+    a[65548] = 9
+  link done
+    return
+
+fn sim_move_sector(a: write u32[4194304], sec, motion)
+    sec &= 4095
+    wait = a[sec + 342288]
+    if wait == 0 -> moving
+    wait -= 1
+    a[sec + 342288] = wait
+    return
+  link moving
+    s = sec << 3
+    s += 262144
+    if motion <= 2 -> door
+    if motion == 8 -> door
+    if motion == 9 -> door
+    if motion != 6 -> step
+    here = a[65539]
+    if here == sec -> done
+  link door
+    s += 1
+  link step
+    s &= 4194303
+    speed = a[sec + 346384]
+    v: i32 = a[s]
+    g: i32 = a[sec + 330000]
+    y: i64 = v
+    goal: i64 = g
+    if goal < y -> down
+    y += speed
+    if y >= goal -> stop
+    -> update
+  link down
+    y -= speed
+    if y <= goal -> stop
+  link update
+    a[s] = y
+    return
+  link stop
+    a[s] = goal
+    a[sec + 334096] = 0
+    if motion == 1 -> close
+    if motion == 3 -> back
+    if motion == 8 -> cycle
+    if motion == 9 -> cycle
+    if motion == 10 -> cycle
+    if motion == 11 -> cycle
+    return
+  link cycle
+    motion ^= 1
+    a[sec + 334096] = motion
+    old = a[sec + 338192]
+    a[sec + 330000] = old
+    a[sec + 338192] = goal
+    if motion < 10 -> done
+    a[sec + 342288] = 105
+    return
+  link close
+    a[sec + 334096] = 6
+    a[sec + 342288] = 150
+    -> reverse
+  link back
+    a[sec + 334096] = 7
+    a[sec + 342288] = 105
+  link reverse
+    z = a[sec + 338192]
+    a[sec + 330000] = z
+  link done
+    return
+
+fn sim_light(a: write u32[4194304], i)
+    i &= 4095
+    s = i << 3
+    k = a[s + 262149]
+    high = a[i + 380000]
+    phase = a[65552]
+    if k == 8 -> glow
+    if k == 1 -> random
+    if k == 17 -> random
+    if k == 12 -> slow
+    if k == 13 -> fast
+    phase += i
+    if k == 2 -> fast
+    if k == 3 -> slow
+    if k == 4 -> fast
+    return
+  link random
+    phase >>= 2
+    phase += i
+    phase *= 1664525
+    phase >>= 15
+    phase &= 7
+    if phase == 0 -> dim
+    -> lit
+  link slow
+    cycle = 40
+    phase %= cycle
+    -> strobe
+  link fast
+    rate = 20
+    phase %= rate
+  link strobe
+    if phase < 5 -> lit
+  link dim
+    high >>= 2
+    -> lit
+  link glow
+    phase &= 31
+    if phase <= 16 -> scale
+    phase = 32 - phase
+  link scale
+    phase *= 6
+    if phase < high -> subtract
+    high = 0
+    -> lit
+  link subtract
+    high -= phase
+  link lit
+    a[s + 262148] = high
+    return
+
+fn sim_doors(a: write u32[4194304])
+    i = 0
+    n = a[67001]
+  link loop
+    if i >= n -> done
+    if i >= 4096 -> done
+    sim_light(a, i)
+    i &= 4095
+    motion = a[i + 334096]
+    if motion == 0 -> more
+    sim_move_sector(a, i, motion)
+  link more
+    i += 1
+    -> loop
+  link done
+    return
+
+
+fn sim_scroll(a: write u32[4194304])
+    n = a[65587]
+    i = 0
+  link line
+    if i >= n -> done
+    if i >= 8192 -> done
+    idx = a[i + 360000]
+    idx &= 8191
+    idx <<= 2
+    x = a[idx + 570000]
+    x += 1
+    a[idx + 570000] = x
+    i += 1
+    -> line
+  link done
+    return
+
+fn sim_message(a: write u32[4194304], text)
+    a[65558] = text
+    a[65559] = 80
+    return
+
+fn sim_unlock(a: write u32[4194304], k) -> u64
+    mask = a[65547]
+    if k == 26 -> blue
+    if k == 32 -> blue
+    if k == 99 -> blue
+    if k == 133 -> blue
+    if k == 27 -> yellow
+    if k == 34 -> yellow
+    if k == 136 -> yellow
+    if k == 137 -> yellow
+    if k == 28 -> red
+    if k == 33 -> red
+    if k == 134 -> red
+    if k == 135 -> red
+    return 1
+  link blue
+    mask &= 1
+    if mask != 0 -> yes
+    sim_message(a, 2)
+    return 0
+  link yellow
+    mask &= 2
+    if mask != 0 -> yes
+    sim_message(a, 3)
+    return 0
+  link red
+    mask &= 4
+    if mask != 0 -> yes
+    sim_message(a, 4)
+    return 0
+  link yes
+    return 1
+
+# A pad activates on entry. In particular, paired MAP28 pads must allow
+# the actor to leave the destination without immediately warping back.
+fn sim_from_front(a: read u32[4194304], line, actor) -> u64
+    actor &= 4194288
+    sx: i32 = a[actor]
+    sy: i32 = a[actor + 1]
+    x: i64 = sx
+    y: i64 = sy
+    side: i64 = sim_side(a, line, x, y)
+    if side < 0 -> reverse
+    return 1
+  link reverse
+    return 0
+
+fn sim_teleport(a: write u32[4194304], tag)
+    i = 0
+    n = a[67002]
+  link loop
+    if i >= n -> done
+    if i >= 2048 -> done
+    p = i << 4
+    p += 294912
+    t = a[p + 3]
+    if t != 14 -> more
+    s = a[p + 5]
+    s &= 4095
+    s <<= 3
+    k = a[s + 262150]
+    if k != tag -> more
+    sim_place(a, p)
+    a[65546] = 12
+    a[65548] = 5
+    a[65577] = 1
+    return
+  link more
+    i += 1
+    -> loop
+  link done
+    return
+
+fn sim_action(a: write u32[4194304], p)
+    p &= 4194288
+    k = a[p + 7]
+    if k == 11 -> exit
+    if k == 52 -> exit
+    if k == 51 -> secret
+    if k == 124 -> secret
+    tag = a[p + 8]
+    if k == 39 -> warp
+    if k == 97 -> warp
+    motion = sim_motion(k)
+    if motion == 0 -> done
+    ready = sim_unlock(a, k)
+    if ready == 0 -> done
+    if tag == 0 -> local
+    i = 0
+  link loop
+    n = a[67001]
+    if i >= n -> done
+    if i >= 4096 -> done
+    s = i << 3
+    label = a[s + 262150]
+    if label != tag -> more
+    sim_start(a, i, motion, k)
+  link more
+    i += 1
+    -> loop
+  link local
+    p &= 4194288
+    target = a[p + 5]
+    sim_start(a, target, motion, k)
+    return
+  link warp
+    forward = sim_from_front(a, p, 65536)
+    if forward == 0 -> done
+    sim_teleport(a, tag)
+    return
+  link secret
+    a[65551] = 2
+    return
+  link exit
+    a[65551] = 1
+  link done
+    return
+
+fn sim_walkover(k) -> u64
+    if k == 6 -> yes
+    if k == 12 -> yes
+    if k == 13 -> yes
+    if k == 25 -> yes
+    if k == 35 -> yes
+    if k == 53 -> yes
+    if k == 77 -> yes
+    if k == 141 -> yes
+    if k == 2 -> yes
+    if k == 3 -> yes
+    if k == 4 -> yes
+    if k == 5 -> yes
+    if k == 8 -> yes
+    if k == 10 -> yes
+    if k == 16 -> yes
+    if k == 19 -> yes
+    if k == 22 -> yes
+    if k == 36 -> yes
+    if k == 37 -> yes
+    if k == 38 -> yes
+    if k == 39 -> yes
+    if k == 40 -> yes
+    if k == 52 -> yes
+    if k == 58 -> yes
+    if k == 75 -> yes
+    if k == 82 -> yes
+    if k == 83 -> yes
+    if k == 86 -> yes
+    if k == 88 -> yes
+    if k == 90 -> yes
+    if k == 91 -> yes
+    if k == 97 -> yes
+    if k == 100 -> yes
+    if k == 105 -> yes
+    if k == 106 -> yes
+    if k == 107 -> yes
+    if k == 108 -> yes
+    if k == 109 -> yes
+    if k == 110 -> yes
+    if k == 119 -> yes
+    if k == 120 -> yes
+    if k == 121 -> yes
+    if k == 124 -> yes
+    if k == 128 -> yes
+    if k == 129 -> yes
+    if k == 130 -> yes
+    return 0
+  link yes
+    return 1
+
+fn sim_trigger(a: write u32[4194304], x: i64, y: i64)
+    p = 131072
+  link loop
+    n = a[67000]
+    n <<= 4
+    n += 131072
+    if p >= n -> done
+    if p >= 262144 -> done
+    k = a[p + 7]
+    if k == 0 -> more
+    if k == 48 -> more
+    if k == 126 -> more
+    if k == 125 -> more
+    hit = sim_cross(a, p, x, y)
+    if hit == 0 -> more
+    cross = sim_walkover(k)
+    if cross == 0 -> more
+    sim_action(a, p)
+    warp = a[65577]
+    if warp != 0 -> done
+  link more
+    p += 16
+    -> loop
+  link done
+    return
+
+# Trace USE and weapon switches in spatial order. An ordinary wall closer
+# than the switch wins even if the WAD stored the switch first. The low
+# 18 bits encode the eligible line, or zero for an obstruction.
+fn sim_switch_hit(a: read u32[4194304], p, x: i64, y: i64, mode) -> u64
+    hit = sim_cross(a, p, x, y)
+    if hit == 0 -> none
+    p &= 4194288
+    k = a[p + 7]
+    if k == 0 -> obstruction
+    if k == 48 -> obstruction
+    if k == 125 -> obstruction
+    if k == 126 -> obstruction
+    if k == 24 -> gun
+    if k == 46 -> gun
+    if k == 47 -> gun
+    if mode != 1 -> obstruction
+    walk = sim_walkover(k)
+    if walk == 0 -> candidate
+    -> obstruction
+  link gun
+    if mode == 2 -> candidate
+  link obstruction
+    closed = sim_wall(a, p, 0, 0)
+    if closed == 0 -> none
+    target = 0
+    -> depth
+  link candidate
+    target = p
+  link depth
+    v: i64 = sim_side(a, p, x, y)
+    px: i32 = a[65536]
+    py: i32 = a[65537]
+    ox: i64 = px
+    oy: i64 = py
+    u: i64 = sim_side(a, p, ox, oy)
+    first = sim_abs(u)
+    last = sim_abs(v)
+    den = first + last
+    if den == 0 -> none
+    first <<= 20
+    first /= den
+    first += 1
+    first <<= 18
+    first |= target
+    return first
+  link none
+    return 0
+
+fn sim_trace_switch(a: write u32[4194304], x: i64, y: i64, mode)
+    best = 0
+    p = 131072
+  link scan
+    n = a[67000]
+    n <<= 4
+    n += 131072
+    if p >= n -> finish
+    if p >= 262144 -> finish
+    hit = sim_switch_hit(a, p, x, y, mode)
+    if hit == 0 -> more
+    if best == 0 -> nearest
+    if hit >= best -> more
+  link nearest
+    best = hit
+  link more
+    p += 16
+    -> scan
+  link finish
+    best &= 262143
+    if best == 0 -> blocked
+    sim_action(a, best)
+    return
+  link blocked
+    if mode != 1 -> done
+    a[65548] = 13
+  link done
+    return
+
+fn sim_use(a: write u32[4194304])
+    angle = a[65538]
+    dx: i64 = cos8192(angle)
+    dy: i64 = sin8192(angle)
+    dx >>= 10
+    dy >>= 10
+    x: i32 = a[65536]
+    y: i32 = a[65537]
+    tx: i64 = x
+    ty: i64 = y
+    tx += dx
+    ty += dy
+    sim_trace_switch(a, tx, ty, 1)
+    return
+
+fn sim_floor(a: write u32[4194304])
+    px: i32 = a[65536]
+    py: i32 = a[65537]
+    x: i64 = px
+    y: i64 = py
+    sec = sector_at(a, x, y)
+    sec &= 4095
+    a[65539] = sec
+    sec <<= 3
+    height = a[sec + 262144]
+    a[65561] = height
+    return
+
+# Test static decorations and living bodies separately from walls.
+fn sim_body(a: read u32[4194304], x: i64, y: i64, z: i64, owner) -> u64
+    p = 294912
+    end = a[65580]
+    end <<= 4
+    end += 294912
+  link next
+    if p >= end -> clear
+    if p >= 327680 -> clear
+    if p == owner -> more
+    r = a[p + 12]
+    if r == 0 -> more
+    state = a[p + 7]
+    if state >= 4 -> more
+    limit: i64 = r
+    limit += 16
+    sx: i32 = a[p]
+    dx: i64 = sx
+    dx -= x
+    if dx >= limit -> more
+    dx = 0 - dx
+    if dx >= limit -> more
+    sy: i32 = a[p + 1]
+    dy: i64 = sy
+    dy -= y
+    if dy >= limit -> more
+    dy = 0 - dy
+    if dy >= limit -> more
+    sec = a[p + 5]
+    sec &= 4095
+    sec <<= 3
+    h: i32 = a[sec + 262144]
+    delta: i64 = h
+    delta -= z
+    if delta >= 56 -> more
+    if delta <= -56 -> more
+    return 1
+  link more
+    p += 16
+    -> next
+  link clear
+    return 0
+
+fn sim_try(a: write u32[4194304], x: i64, y: i64) -> u64
+    f: i32 = a[65561]
+    z: i64 = f
+    ok = sim_clear(a, x, y, z, 1)
+    if ok == 0 -> no
+    body = sim_body(a, x, y, z, 65536)
+    if body != 0 -> no
+    sim_trigger(a, x, y)
+    warp = a[65577]
+    if warp != 0 -> yes
+    a[65536] = x
+    a[65537] = y
+    sim_floor(a)
+  link yes
+    return 1
+  link no
+    return 0
+
+# The friction constant 0xe800 and impulses are in 16.16 units.
+fn sim_axis(a: write u32[4194304], axis, impulse: i64) -> i64
+    axis &= 1
+    v: i32 = a[axis + 65563]
+    velocity: i64 = v
+    velocity += impulse
+    tail = a[axis + 65565]
+    amount: i64 = velocity + tail
+    low: i64 = amount & 65535
+    a[axis + 65565] = low
+    amount >>= 16
+    velocity *= 29
+    velocity >>= 5
+    if velocity > 4096 -> store
+    if velocity < -4096 -> store
+    velocity = 0
+  link store
+    a[axis + 65563] = velocity
+    return amount
+
+fn sim_step(a: write u32[4194304], dx: i64, dy: i64)
+    px: i32 = a[65536]
+    py: i32 = a[65537]
+    x: i64 = px
+    y: i64 = py
+    if dx != 0 -> attempt
+    if dy == 0 -> done
+  link attempt
+    tx: i64 = x + dx
+    ty: i64 = y + dy
+    go = sim_try(a, tx, ty)
+    if go != 0 -> done
+    slide = sim_try(a, tx, y)
+    if slide != 0 -> bob
+    a[65563] = 0
+  link bob
+    warp = a[65577]
+    if warp != 0 -> done
+    now: i32 = a[65536]
+    nx: i64 = now
+    up = sim_try(a, nx, ty)
+    if up != 0 -> done
+    a[65564] = 0
+  link done
+    return
+
+# A diagonal run can exceed the wall radius. Split it into up to
+# four substeps so no individual displacement exceeds eight per axis.
+fn sim_split(a: write u32[4194304], dx: i64, dy: i64)
+    n = 0
+  link next
+    if n >= 4 -> done
+    warp = a[65577]
+    if warp != 0 -> done
+    x: i64 = dx
+    y: i64 = dy
+    if x <= 8 -> left
+    x = 8
+  link left
+    if x >= -8 -> up
+    x = -8
+  link up
+    if y <= 8 -> down
+    y = 8
+  link down
+    if y >= -8 -> move
+    y = -8
+  link move
+    dx -= x
+    dy -= y
+    sim_step(a, x, y)
+    n += 1
+    if dx != 0 -> next
+    if dy != 0 -> next
+  link done
+    return
+
+fn sim_move(a: write u32[4194304], keys)
+    run = keys & 256
+    turn = keys & 12
+    count = a[65567]
+    count += 1
+    if turn != 0 -> rotate
+    count = 0
+  link rotate
+    a[65567] = count
+    angle = a[65538]
+    rate = 160 if run != 0 else 80
+    if count >= 6 -> full
+    rate = 40
+  link full
+    if turn != 4 -> right
+    angle += rate
+  link right
+    if turn != 8 -> stride
+    angle -= rate
+  link stride
+    angle &= 8191
+    a[65538] = angle
+    c: i64 = cos8192(angle)
+    s: i64 = sin8192(angle)
+    forward = keys & 3
+    strafe = keys & 48
+    f: i64 = 50 if run != 0 else 25
+    v: i64 = 40 if run != 0 else 24
+    if forward == 1 -> side
+    f = 0 - f
+    if forward == 2 -> side
+    f = 0
+  link side
+    if strafe == 16 -> thrust
+    v = 0 - v
+    if strafe == 32 -> thrust
+    v = 0
+  link thrust
+    ix: i64 = c * f
+    iy: i64 = s * f
+    s *= v
+    c *= v
+    ix -= s
+    iy += c
+    ix >>= 5
+    iy >>= 5
+    dx: i64 = sim_axis(a, 0, ix)
+    dy: i64 = sim_axis(a, 1, iy)
+    sim_split(a, dx, dy)
+    return

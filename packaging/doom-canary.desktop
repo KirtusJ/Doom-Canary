@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Doom Canary
+GenericName=First-person shooter
+Comment=Explore Freedoom and discover a hidden water blaster
+Exec=/usr/bin/doom-canary
+TryExec=/usr/bin/doom-canary
+Icon=doom-canary
+Terminal=false
+Categories=Game;ActionGame;
+Keywords=Freedoom;Canary;FPS;
+StartupNotify=false

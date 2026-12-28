@@ -1,0 +1,125 @@
+
+fn sin8192(angle) -> i64
+    t = quarterwave
+    i = angle & 4095
+    if i <= 2048 -> read
+    i = 4096 - i
+  link read
+    i &= 4095
+    if i > 2048 -> zero
+    v: i64 = t[i]
+    angle &= 4096
+    if angle == 0 -> done
+    v = 0 - v
+  link done
+    return v
+  link zero
+    return 0
+
+fn cos8192(angle) -> i64
+    angle += 2048
+    c: i64 = sin8192(angle)
+    return c
+
+# Sign-extend the stored map coordinate before using a 64-bit cross product.
+fn coord(a: read u32[4194304], index) -> i64
+    index &= 4194303
+    n: i32 = a[index]
+    w: i64 = n
+    return w
+
+fn sector_at(a: read u32[4194304], x: i64, y: i64) -> u64
+    node = a[67005]
+    if node == 0 -> outside
+    node -= 1
+    guard = 0
+  link descend
+    if node >= 32768 -> leaf
+    if guard >= 4096 -> outside
+    guard += 1
+    p = node & 4095
+    p <<= 3
+    ox: i32 = a[p + 500000]
+    oy: i32 = a[p + 500001]
+    dx: i32 = a[p + 500002]
+    dy: i32 = a[p + 500003]
+    u: i64 = ox
+    u = x - u
+    v: i64 = oy
+    v = y - v
+    l: i64 = dy
+    l *= u
+    r: i64 = dx
+    r *= v
+    if r < l -> front
+    if r > l -> back
+    if dx != 0 -> horizontal
+    if dy <= 0 -> front
+    -> back
+  link horizontal
+    if dy != 0 -> back
+    if dx >= 0 -> front
+  link back
+    node = a[p + 500005]
+    -> descend
+  link front
+    node = a[p + 500004]
+    -> descend
+  link leaf
+    node &= 4095
+    s = a[node + 533000]
+    return s
+  link outside
+    return 0
+
+# Assets are packed as aligned little-endian words with byte offsets.
+fn asset(d: read u8[67108864], index) -> u64
+    q: u32[] = d + 0
+    index &= 16777215
+    v = q[index]
+    return v
+
+fn unpack_level(a: write u32[4194304], d: read u8[67108864], map, skill)
+    q: u32[] = d + 0
+    limit = 68
+    map %= limit
+    cursor = q[map]
+    cursor >>= 2
+    block = 0
+  link header
+    if block >= 16 -> things
+    block += 1
+    if cursor > 16777214 -> things
+    dest = q[cursor]
+    n = q[cursor + 1]
+    if n == 0 -> things
+    n &= 262143
+    cursor += 2
+  link copy
+    cursor &= 16777215
+    dest &= 4194303
+    v = q[cursor]
+    a[dest] = v
+    cursor += 1
+    dest += 1
+    n -= 1
+    if n != 0 -> copy
+    -> header
+  link things
+    a[67004] = skill
+    j = 0
+  link locate
+    count = a[67002]
+    if j >= count -> done
+    if j >= 2048 -> done
+    off = j << 4
+    X: i32 = a[off + 294912]
+    Y: i32 = a[off + 294913]
+    xx: i64 = X
+    yy: i64 = Y
+    sec = sector_at(a, xx, yy)
+    a[off + 294917] = sec
+    j += 1
+    -> locate
+  link done
+    return

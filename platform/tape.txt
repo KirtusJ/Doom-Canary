@@ -1,0 +1,24 @@
+# 96 tics. Start a game, unlock slot 9, move while firing, turn,
+# fire again, and let the last five frames run without input.
+fn keys(k,n) {
+    word=bytes(8)
+    set8(word,0,k)
+    for i in 0 .. n { put(word) }
+}
+fn tap(k) {
+    keys(k,1)
+    keys(0,1)
+}
+fn main() {
+    for i in 0 .. 4 { tap(1048576) }
+    tap(1) tap(1)
+    tap(2) tap(2)
+    tap(4) tap(8)
+    tap(4) tap(8)
+    tap(128) tap(64)
+    keys(0,18)
+    keys(65,20)
+    keys(8,5)
+    keys(64,20)
+    keys(0,5)
+}

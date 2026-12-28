@@ -1,0 +1,267 @@
+# Set side-dependent offsets once. The indexed sectors are live, so a
+# rising door or descending lift changes the aperture on the next tic.
+fn prepare_edge(a: write u32[4194304])
+    sec = a[66013]
+    sec &= 1023
+    sec <<= 3
+    a[66021] = sec
+    light = a[sec + 262148]
+    if light <= 255 -> ok
+    light = 255
+  link ok
+    a[66026] = light
+    edge = a[66017]
+    p = edge & 8191
+    a[p + 820000] = 1
+    t = p << 2
+    p <<= 4
+    flags = a[p + 131078]
+    a[66029] = flags
+    if edge >= 8192 -> reverse
+    back = a[p + 131077]
+    p += 131082
+    -> side
+  link reverse
+    back = a[p + 131076]
+    t += 2
+    p += 131085
+  link side
+    a[66020] = p
+    a[66022] = back
+    t &= 32767
+    ox = a[t + 570000]
+    oy = a[t + 570001]
+    a[66027] = ox
+    a[66028] = oy
+    return
+
+fn draw_planes(a: write u32[4194304], d: read u8[67108864])
+    sec = a[66021]
+    sec &= 8184
+    f: i64 = coord(a, 66002)
+    c: i64 = f
+    floor: i32 = a[sec + 262144]
+    ceil: i32 = a[sec + 262145]
+    fl: i64 = floor
+    cl: i64 = ceil
+    f -= fl
+    c -= cl
+    a[66037] = f
+    a[66038] = c
+    y1 = project_z(a, cl)
+    y2 = project_z(a, fl)
+    a[66023] = y1
+    a[66024] = y2
+    upper = a[66015]
+    tc = a[sec + 262147]
+    cd: i32 = a[66038]
+    dh: i64 = cd
+    plane(a, d, upper, y1, tc, dh)
+    lower = a[66016]
+    tf = a[sec + 262146]
+    fd: i32 = a[66037]
+    df: i64 = fd
+    plane(a, d, y2, lower, tf, df)
+    a[66015] = y1
+    a[66016] = y2
+    return
+
+fn solid_wall(a: write u32[4194304], d: read u8[67108864])
+    base = a[66020]
+    base &= 4194303
+    texture = a[base]
+    s = a[66021]
+    s &= 8184
+    flags = a[66029]
+    flags &= 16
+    if flags != 0 -> bottom
+    h: i32 = a[s + 262145]
+    anchor: i64 = h
+    -> draw
+  link bottom
+    f: i32 = a[s + 262144]
+    af: i64 = f
+    anchor = af
+    ptr = texture >> 2
+    ptr += 1
+    height = asset(d, ptr)
+    ht: i64 = height
+    anchor += ht
+  link draw
+    top = a[66015]
+    end = a[66016]
+    wall(a, d, top, end, texture, anchor)
+    return
+
+fn portal_top(a: write u32[4194304], d: read u8[67108864])
+    b = a[66022]
+    b &= 1023
+    b <<= 3
+    s = a[66021]
+    s &= 8184
+    other: i32 = a[b + 262145]
+    this: i32 = a[s + 262145]
+    if other >= this -> done
+    sky1 = a[s + 262147]
+    sky2 = a[b + 262147]
+    sky1 |= sky2
+    if sky1 == 0 -> done
+    z: i64 = other
+    end = project_z(a, z)
+    p = a[66020]
+    p &= 262143
+    tex = a[p + 1]
+    if tex != 0 -> texture
+    b2 = a[66022]
+    b2 &= 1023
+    b2 <<= 3
+    tex = a[b2 + 262147]
+  link texture
+    flag = a[66029]
+    flag &= 8
+    if flag == 0 -> peg
+    otherz: i64 = this
+    z = otherz
+    -> paint
+  link peg
+    tx = tex >> 2
+    tx += 1
+    height = asset(d, tx)
+    h: i64 = height
+    z += h
+  link paint
+    y = a[66015]
+    wall(a, d, y, end, tex, z)
+    a[66015] = end
+  link done
+    return
+
+fn portal_bottom(a: write u32[4194304], d: read u8[67108864])
+    b = a[66022]
+    b &= 1023
+    b <<= 3
+    s = a[66021]
+    s &= 8184
+    other: i32 = a[b + 262144]
+    this: i32 = a[s + 262144]
+    if other <= this -> done
+    z: i64 = other
+    y = project_z(a, z)
+    p = a[66020]
+    p &= 262143
+    tex = a[p + 2]
+    # A self-referencing invisible step borrows the adjacent flat.
+    if tex != 0 -> texture
+    b2 = a[66022]
+    b2 &= 1023
+    b2 <<= 3
+    tex = a[b2 + 262146]
+  link texture
+    flag = a[66029]
+    flag &= 16
+    if flag == 0 -> paint
+    ceil: i32 = a[s + 262145]
+    ceilz: i64 = ceil
+    z = ceilz
+  link paint
+    end = a[66016]
+    wall(a, d, y, end, tex, z)
+    a[66016] = y
+  link done
+    return
+
+fn portal_grate(a: write u32[4194304], d: read u8[67108864])
+    p = a[66020]
+    p &= 262143
+    tex = a[p]
+    if tex == 0 -> done
+    s = a[66021]
+    s &= 8184
+    h: i32 = a[s + 262145]
+    z: i64 = h
+    top = a[66015]
+    end = a[66016]
+    wall(a, d, top, end, tex, z)
+  link done
+    return
+
+# At a vertex, traversing the nearest edge alone can lead to the wrong
+# sector. Ask the BSP which wedge contains the first point on the ray.
+fn eye_sector(a: write u32[4194304])
+    x: i64 = coord(a, 66000)
+    y: i64 = coord(a, 66001)
+    dx: i64 = coord(a, 66011)
+    dy: i64 = coord(a, 66012)
+    sx: i64 = 1 if dx > 0 else -1
+    sy: i64 = 1 if dy > 0 else -1
+    x += sx
+    y += sy
+    s = sector_at(a, x, y)
+    a[66013] = s
+    a[66014] = 1
+    return
+
+fn cast(a: write u32[4194304], d: read u8[67108864], column)
+    start_ray(a, column)
+    a[66046] = 0
+    count = 0
+  link sector
+    nearest_edge(a)
+    dep = a[66018]
+    if dep >= 33554432 -> fringe
+    if dep != 0 -> visible
+    eye_sector(a)
+    -> sector
+  link visible
+    prepare_edge(a)
+    draw_planes(a, d)
+    back = a[66022]
+    if back == 65535 -> solid
+    portal_top(a, d)
+    portal_bottom(a, d)
+    top = a[66015]
+    end = a[66016]
+    if top >= end -> done
+    portal_grate(a, d)
+    a[66013] = back
+    depth = a[66018]
+    depth += 1
+    a[66014] = depth
+    count += 1
+    if count < 128 -> sector
+    -> done
+  link fringe
+    # A column that grazes a shared endpoint can round past both edges.
+    # Trace the same pixel again a small fraction of a pixel to the side.
+    # The depth buffer keeps all closer samples from the first trace.
+    retry = a[66046]
+    if retry != 0 -> done
+    a[66046] = 1
+    start_ray(a, column)
+    vx = a[66011]
+    vy = a[66012]
+    vx += 17
+    vy -= 31
+    a[66011] = vx
+    a[66012] = vy
+    count = 0
+    -> sector
+  link solid
+    solid_wall(a, d)
+  link done
+    return
+
+fn view(a: write u32[4194304], d: read u8[67108864])
+    camera(a)
+    i = 0
+  link clear
+    a[i] = 4278190080
+    a[i + 700000] = 67108863
+    i += 1
+    if i < 53760 -> clear
+    x = 0
+  link columns
+    cast(a, d, x)
+    x += 1
+    if x < 320 -> columns
+    return

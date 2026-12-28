@@ -1,0 +1,144 @@
+# The automap records the linedefs seen by actual rays. TAB toggles it.
+# It follows the player, with north up and one pixel per eight map units.
+fn map_line(a: write u32[4194304], x: i64, y: i64, u: i64, v: i64, color)
+    u -= x
+    v -= y
+    dx: i64 = u
+    if dx >= 0 -> pos
+    dx = 0 - dx
+  link pos
+    dy: i64 = v
+    if dy >= 0 -> compare
+    dy = 0 - dy
+  link compare
+    count: i64 = dx
+    if count >= dy -> ready
+    count = dy
+  link ready
+    if count < 1 -> done
+    if count > 8192 -> done
+    a[66290] = color
+    u <<= 16
+    v <<= 16
+    u = signed_div(u, count)
+    v = signed_div(v, count)
+    x <<= 16
+    y <<= 16
+    ink = a[66290]
+  link step
+    sx: i64 = x >> 16
+    sy: i64 = y >> 16
+    if sx < 0 -> advance
+    if sy < 0 -> advance
+    if sx >= 320 -> advance
+    if sy >= 168 -> advance
+    sy *= 320
+    sy += sx
+    i: u64 = sy
+    if i >= 53760 -> advance
+    a[i] = ink
+  link advance
+    x += u
+    y += v
+    count -= 1
+    if count >= 0 -> step
+  link done
+    return
+
+fn map_edge(a: write u32[4194304], i)
+    if i >= 8192 -> done
+    p = i << 4
+    flags = a[p + 131078]
+    hidden = flags & 128
+    if hidden != 0 -> done
+    seen = a[i + 820000]
+    known = flags & 256
+    seen |= known
+    if seen == 0 -> done
+    special = a[p + 131079]
+    back = a[p + 131077]
+    color = 4290979354
+    if back == 65535 -> project
+    color = 4294945605
+    if special != 0 -> project
+    front = a[p + 131076]
+    front &= 1023
+    front <<= 3
+    back &= 1023
+    back <<= 3
+    z1 = a[front + 262144]
+    z2 = a[back + 262144]
+    color = 4289038395
+    if z1 != z2 -> project
+    z1 = a[front + 262145]
+    z2 = a[back + 262145]
+    color = 4292927713
+    if z1 == z2 -> done
+  link project
+    x1: i32 = a[p + 131072]
+    y1: i32 = a[p + 131073]
+    x2: i32 = a[p + 131074]
+    y2: i32 = a[p + 131075]
+    eyeX: i32 = a[65536]
+    eyeY: i32 = a[65537]
+    x1 -= eyeX
+    x2 -= eyeX
+    y1 = eyeY - y1
+    y2 = eyeY - y2
+    x1 >>= 3
+    x2 >>= 3
+    y1 >>= 3
+    y2 >>= 3
+    x: i64 = x1
+    y: i64 = y1
+    u: i64 = x2
+    v: i64 = y2
+    x += 160
+    y += 84
+    u += 160
+    v += 84
+    map_line(a, x, y, u, v, color)
+  link done
+    return
+
+fn map_arrow(a: write u32[4194304], angle)
+    vx: i64 = cos8192(angle)
+    vy: i64 = sin8192(angle)
+    vx >>= 13
+    vy >>= 13
+    x: i64 = 160 + vx
+    y: i64 = 84 - vy
+    u: i64 = 160 - vx
+    v: i64 = 84 + vy
+    map_line(a, x, y, u, v, 4294967295)
+    vx >>= 1
+    vy >>= 1
+    u = 160 + vy
+    v = 84 + vx
+    map_line(a, x, y, u, v, 4294967295)
+    u = 160 - vy
+    v = 84 - vx
+    map_line(a, x, y, u, v, 4294967295)
+    return
+
+fn automap(a: write u32[4194304], d: read u8[67108864])
+    n = 0
+  link clear
+    a[n] = 4278190080
+    n += 1
+    if n < 53760 -> clear
+    count = a[67000]
+    i = 0
+  link next
+    if i >= count -> finish
+    if i >= 8192 -> finish
+    map_edge(a, i)
+    i += 1
+    -> next
+  link finish
+    angle = a[65538]
+    map_arrow(a, angle)
+    id = a[67003]
+    id += 100
+    label(a, d, id, 5, 156)
+    return

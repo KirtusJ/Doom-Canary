@@ -1,0 +1,145 @@
+# Portal renderer. A ray has a signed Q16.16 direction. Distances along
+# it are Q24.8 camera depths, so columns need no fish-eye correction.
+# 66000..66004 eye x,y,z and unit heading; 66010..66019 current ray.
+fn signed_div(n: i64, divisor: i64) -> i64
+    if divisor == 0 -> zero
+    sign: i64 = n ^ divisor
+    if n >= 0 -> absden
+    n = 0 - n
+  link absden
+    if divisor >= 0 -> divide
+    divisor = 0 - divisor
+  link divide
+    u: u64 = n
+    v: u64 = divisor
+    if v == 0 -> zero
+    u /= v
+    q: i64 = u
+    if sign >= 0 -> done
+    q = 0 - q
+  link done
+    return q
+  link zero
+    return 0
+
+# A directed line is seen from the right. Reverse it for the back sector.
+# Compute both determinants before dividing, rejecting parallel lines,
+# hits behind the eye and extensions beyond either endpoint.
+fn intersect(a: write u32[4194304], edge)
+    p = edge & 8191
+    p <<= 4
+    ax: i32 = a[p + 131072]
+    ay: i32 = a[p + 131073]
+    bx: i32 = a[p + 131074]
+    by: i32 = a[p + 131075]
+    x: i64 = ax
+    y: i64 = ay
+    dx: i64 = bx
+    dy: i64 = by
+    dx -= x
+    dy -= y
+    ex: i32 = a[66000]
+    ey: i32 = a[66001]
+    sx: i64 = ex
+    sy: i64 = ey
+    x -= sx
+    y -= sy
+    r: i32 = a[66011]
+    s: i32 = a[66012]
+    rx: i64 = r
+    ry: i64 = s
+    den: i64 = ry * dx
+    tmp: i64 = rx * dy
+    den -= tmp
+    numer: i64 = y * dx
+    tmp = x * dy
+    numer -= tmp
+    tex: i64 = y * rx
+    tmp = x * ry
+    tex -= tmp
+    if edge < 8192 -> check
+    den = 0 - den
+    numer = 0 - numer
+    tex = 0 - tex
+    tex = den - tex
+  link check
+    if den <= 0 -> miss
+    if numer < 0 -> miss
+    if tex < 0 -> miss
+    if tex > den -> miss
+    n: u64 = numer
+    z: u64 = den
+    if z == 0 -> miss
+    n <<= 24
+    n /= z
+    prev = a[66014]
+    if n < prev -> miss
+    best = a[66018]
+    if n >= best -> miss
+    len = a[p + 131081]
+    u: u64 = tex
+    u *= len
+    u /= z
+    a[66017] = edge
+    a[66018] = n
+    a[66019] = u
+  link miss
+    return
+
+fn nearest_edge(a: write u32[4194304])
+    a[66018] = 33554432
+    sec = a[66013]
+    sec &= 1023
+    sec <<= 1
+    i = a[sec + 540000]
+    count = a[sec + 540001]
+    count &= 32767
+    end = i + count
+  link more
+    if i >= end -> done
+    if i >= 16384 -> done
+    edge = a[i + 550000]
+    intersect(a, edge)
+    i += 1
+    -> more
+  link done
+    return
+
+fn camera(a: write u32[4194304])
+    x = a[65536]
+    y = a[65537]
+    z = a[65561]
+    z += 41
+    a[66000] = x
+    a[66001] = y
+    a[66002] = z
+    ang = a[65538]
+    c: i64 = cos8192(ang)
+    a[66003] = c
+    s: i64 = sin8192(ang)
+    a[66004] = s
+    return
+
+fn start_ray(a: write u32[4194304], column)
+    a[66010] = column
+    c: i64 = coord(a, 66003)
+    s: i64 = coord(a, 66004)
+    f: i64 = column
+    f *= 2
+    f -= 319
+    dx: i64 = f * s
+    dx = signed_div(dx, 320)
+    dx += c
+    a[66011] = dx
+    dy: i64 = f * c
+    dy = signed_div(dy, 320)
+    dy = s - dy
+    # Bias away from exact vertex ties by one fixed-point unit.
+    dy += 1
+    a[66012] = dy
+    sec = a[65539]
+    a[66013] = sec
+    a[66014] = 0
+    a[66015] = 0
+    a[66016] = 168
+    return

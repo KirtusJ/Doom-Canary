@@ -1,0 +1,335 @@
+# A picture can be a projected world sprite or a status-bar patch.
+# Coordinates in the picture header refer to its original origin.
+fn open_patch(a: write u32[4194304], d: read u8[67108864], ptr)
+    flip = ptr >> 31
+    a[66107] = flip
+    ptr &= 67108863
+    a[66100] = ptr
+    ptr >>= 2
+    if ptr > 16777212 -> done
+    q: u32[] = d + 0
+    w = q[ptr]
+    h = q[ptr + 1]
+    x = q[ptr + 2]
+    y = q[ptr + 3]
+    a[66101] = w
+    a[66102] = h
+    a[66111] = x
+    a[66112] = y
+  link done
+    return
+
+fn patch_row(a: write u32[4194304], d: read u8[67108864], y, v)
+    w = a[66101]
+    if w > 2048 -> done
+    src = a[66100]
+    src += 16
+    v *= w
+    src += v
+    a[66113] = src
+    x = a[66109]
+    if x >= 320 -> done
+    if y >= 200 -> done
+  link next
+    end = a[66110]
+    if x >= end -> done
+    if x >= 320 -> done
+    scale = a[66105]
+    left: i32 = a[66103]
+    origin: i64 = left
+    delta: i64 = x
+    delta -= origin
+    du: u64 = delta
+    du *= scale
+    unit = 40960
+    du /= unit
+    width = a[66101]
+    if du >= width -> done
+    flip = a[66107]
+    if flip == 0 -> sample
+    du = width - du
+    du -= 1
+  link sample
+    p = a[66113]
+    p += du
+    col = texel(d, p)
+    if col == 255 -> step
+    idx = y * 320
+    idx += x
+    dep = a[66114]
+    if dep == 0 -> overlay
+    light = a[66106]
+    lit_pixel(a, d, idx, col, dep, light)
+    -> step
+  link overlay
+    col += 60000
+    rgb = asset(d, col)
+    idx &= 65535
+    if idx >= 64000 -> done
+    a[idx] = rgb
+  link step
+    x += 1
+    -> next
+  link done
+    return
+
+fn paint_patch(a: write u32[4194304], d: read u8[67108864], left: i64, top: i64, depth)
+    p = a[66100]
+    if p == 0 -> done
+    if left >= 320 -> done
+    if top >= 200 -> done
+    a[66103] = left
+    a[66104] = top
+    a[66114] = depth
+    unit = depth
+    if unit != 0 -> projected
+    unit = 40960
+  link projected
+    a[66105] = unit
+    w = a[66101]
+    w *= 40960
+    w += unit
+    w -= 1
+    if unit == 0 -> done
+    w /= unit
+    extent: i64 = w
+    extent += left
+    if extent <= 0 -> done
+    a[66110] = extent
+    if left >= 0 -> start
+    left = 0
+  link start
+    a[66109] = left
+    y: i64 = top
+    if y >= 0 -> rows
+    y = 0
+  link rows
+    if y >= 200 -> done
+    if depth == 0 -> hud
+    if y >= 168 -> done
+  link hud
+    dv: i64 = y - top
+    v: u64 = dv
+    v *= unit
+    base = 40960
+    v /= base
+    height = a[66102]
+    if v >= height -> done
+    patch_row(a, d, y, v)
+    y += 1
+    -> rows
+  link done
+    return
+
+fn blit(a: write u32[4194304], d: read u8[67108864], id, x: i64, y: i64)
+    p = asset(d, id)
+    if p == 0 -> done
+    open_patch(a, d, p)
+    dx: i32 = a[66111]
+    dy: i32 = a[66112]
+    offx: i64 = dx
+    offy: i64 = dy
+    x -= offx
+    y -= offy
+    paint_patch(a, d, x, y, 0)
+  link done
+    return
+
+# Dot products against camera forward and right determine depth and
+# screen position. Negative depth is culled before division.
+fn sprite_camera(a: write u32[4194304], p) -> u64
+    p &= 4194288
+    tx: i32 = a[p]
+    ty: i32 = a[p + 1]
+    px: i32 = a[66000]
+    py: i32 = a[66001]
+    dx: i64 = tx
+    dy: i64 = ty
+    ex: i64 = px
+    ey: i64 = py
+    dx -= ex
+    dy -= ey
+    ca: i32 = a[66003]
+    sa: i32 = a[66004]
+    c: i64 = ca
+    s: i64 = sa
+    z: i64 = dx * c
+    t: i64 = dy * s
+    z += t
+    z >>= 8
+    if z < 768 -> hidden
+    u: i64 = dx * s
+    t = dy * c
+    u -= t
+    u >>= 8
+    bound: i64 = z + 32768
+    if u > bound -> hidden
+    bound = 0 - bound
+    if u < bound -> hidden
+    a[66120] = z
+    a[66121] = u
+    return 1
+  link hidden
+    return 0
+
+fn sprite_id(a: read u32[4194304], p) -> u64
+    p &= 4194288
+    t = a[p + 3]
+    if t > 5111 -> none
+    id = t << 3
+    id += 10000
+    state = a[p + 7]
+    if state == 0 -> idle
+    if state == 4 -> dead
+    if state == 3 -> hurt
+    if state == 2 -> attack
+    if state != 1 -> none
+    tick = a[65552]
+    tick >>= 2
+    tick += p
+    tick &= 3
+    id += tick
+    return id
+  link idle
+    if t >= 5101 -> effect
+    if t == 2014 -> bonus
+    if t == 2015 -> bonus
+    if t == 2013 -> bonus
+    if t == 83 -> bonus
+    if t == 2035 -> bonus
+    return id
+  link effect
+    if t != 5111 -> fixed
+    steps = a[p + 8]
+    steps >>= 2
+    steps = 3 - steps
+    steps &= 3
+    id += steps
+  link fixed
+    return id
+  link bonus
+    time = a[65552]
+    time >>= 3
+    time &= 3
+    id += time
+    return id
+  link dead
+    id += 7
+    return id
+  link hurt
+    id += 6
+    return id
+  link attack
+    id += 5
+    return id
+  link none
+    return 0
+
+# For an eight-way rotation, angle 1 faces the observer. Paired
+# lumps encode the other angle as a reflection in the high bit.
+fn rotated_patch(a: read u32[4194304], d: read u8[67108864], p, id) -> u64
+    if id >= 50000 -> static
+    frame = id & 7
+    if frame == 7 -> fallen
+    p &= 4194288
+    kind = a[p + 3]
+    if kind > 4095 -> static
+    kind += 51000
+    tablep = asset(d, kind)
+    if tablep == 0 -> static
+    bearing = sim_bearing(a, p)
+    degrees = a[p + 2]
+    degrees *= 8192
+    full = 360
+    degrees /= full
+    bearing -= degrees
+    bearing += 512
+    bearing &= 8191
+    bearing >>= 10
+    tablep >>= 2
+    frame <<= 3
+    tablep += frame
+    tablep += bearing
+    value = asset(d, tablep)
+    return value
+  link fallen
+    p &= 4194288
+    thing = a[p + 3]
+    if thing > 4095 -> static
+    thing += 55500
+    deaths = asset(d, thing)
+    if deaths == 0 -> static
+    deaths >>= 2
+    ticks = a[p + 8]
+    if ticks > 20 -> static
+    elapsed = 20 - ticks
+    elapsed >>= 2
+    deaths += elapsed
+    result = asset(d, deaths)
+    return result
+  link static
+    v = asset(d, id)
+    return v
+
+fn world_sprite(a: write u32[4194304], d: read u8[67108864], p)
+    p &= 4194288
+    state = a[p + 7]
+    if state == 5 -> done
+    visible = sprite_camera(a, p)
+    if visible == 0 -> done
+    id = sprite_id(a, p)
+    if id == 0 -> done
+    ptr = rotated_patch(a, d, p, id)
+    if ptr == 0 -> done
+    open_patch(a, d, ptr)
+    sec = a[p + 5]
+    sec &= 1023
+    sec <<= 3
+    bright = a[sec + 262148]
+    kind = a[p + 3]
+    if kind < 5101 -> shaded
+    bright = 255
+  link shaded
+    a[66106] = bright
+    ground: i32 = a[sec + 262144]
+    extra: i32 = a[p + 15]
+    off: i32 = a[66112]
+    eye: i32 = a[66002]
+    dy: i64 = eye
+    z1: i64 = ground
+    z2: i64 = extra
+    z3: i64 = off
+    dy -= z1
+    dy -= z2
+    dy -= z3
+    dy *= 40960
+    dist: i64 = a[66120]
+    top: i64 = signed_div(dy, dist)
+    top += 84
+    if top >= 168 -> done
+    side: i32 = a[66121]
+    dx: i64 = side
+    xoff: i32 = a[66111]
+    sx: i64 = xoff
+    sx <<= 8
+    dx -= sx
+    dx *= 160
+    left: i64 = signed_div(dx, dist)
+    left += 160
+    paint_patch(a, d, left, top, dist)
+  link done
+    return
+
+fn actors(a: write u32[4194304], d: read u8[67108864])
+    i = 0
+  link next
+    count = a[67002]
+    if i >= count -> done
+    if i >= 2048 -> done
+    p = i << 4
+    p += 294912
+    world_sprite(a, d, p)
+    i += 1
+    -> next
+  link done
+    return

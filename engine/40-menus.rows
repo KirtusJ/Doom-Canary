@@ -1,0 +1,204 @@
+# Messages, campaign selection and original menu graphics.
+fn label(a: write u32[4194304], d: read u8[67108864], slot, x: i64, y: i64)
+    cursor = slot << 6
+    cursor += 10000
+    a[66440] = cursor
+  link next
+    limit = a[66440]
+    limit += 63
+    if cursor >= limit -> done
+    if x >= 318 -> done
+    c = texel(d, cursor)
+    if c == 0 -> done
+    if c == 32 -> space
+    c += 500
+    blit(a, d, c, x, y)
+    p = asset(d, c)
+    p >>= 2
+    w = asset(d, p)
+    width: i64 = w
+    x += width
+    -> advance
+  link space
+    x += 4
+  link advance
+    cursor += 1
+    -> next
+  link done
+    return
+
+fn center_patch(a: write u32[4194304], d: read u8[67108864], id, y: i64)
+    p = asset(d, id)
+    if p == 0 -> done
+    p >>= 2
+    w = asset(d, p)
+    w >>= 1
+    x: i64 = w
+    x = 160 - x
+    blit(a, d, id, x, y)
+  link done
+    return
+
+fn shade_view(a: write u32[4194304])
+    i = 0
+  link dim
+    color = a[i]
+    color &= 16711422
+    color >>= 1
+    color |= 4278190080
+    a[i] = color
+    i += 1
+    if i < 64000 -> dim
+    return
+
+fn pointer(a: write u32[4194304], d: read u8[67108864], x: i64, y: i64)
+    frame = a[66302]
+    frame >>= 3
+    frame &= 1
+    frame += 401
+    i: i64 = a[66301]
+    i *= 16
+    y += i
+    blit(a, d, frame, x, y)
+    return
+
+fn main_menu(a: write u32[4194304], d: read u8[67108864])
+    center_patch(a, d, 400, 6)
+    blit(a, d, 412, 97, 64)
+    blit(a, d, 414, 97, 80)
+    blit(a, d, 417, 97, 96)
+    blit(a, d, 416, 97, 112)
+    blit(a, d, 418, 97, 128)
+    blit(a, d, 413, 97, 144)
+    pointer(a, d, 65, 59)
+    return
+
+fn episodes(a: write u32[4194304], d: read u8[67108864])
+    center_patch(a, d, 404, 14)
+    i = 0
+  link list
+    id = i + 420
+    y: i64 = i
+    y *= 16
+    y += 43
+    blit(a, d, id, 48, y)
+    i += 1
+    if i < 4 -> list
+    label(a, d, 10, 48, 111)
+    pointer(a, d, 18, 39)
+    map = a[66304]
+    level = map + 600
+    center_patch(a, d, level, 139)
+    label(a, d, 11, 62, 171)
+    l = map + 100
+    label(a, d, l, 138, 185)
+    return
+
+fn choose_skill(a: write u32[4194304], d: read u8[67108864])
+    center_patch(a, d, 403, 14)
+    center_patch(a, d, 405, 38)
+    i = 0
+  link list
+    id = i + 406
+    y: i64 = i
+    y *= 16
+    y += 69
+    blit(a, d, id, 55, y)
+    i += 1
+    if i < 5 -> list
+    pointer(a, d, 23, 65)
+    return
+
+fn help_screen(a: write u32[4194304], d: read u8[67108864])
+    center_patch(a, d, 418, 11)
+    i = 0
+  link list
+    id = i + 13
+    y: i64 = i
+    y *= 13
+    y += 40
+    label(a, d, id, 61, y)
+    i += 1
+    if i < 11 -> list
+    return
+
+fn options_screen(a: write u32[4194304], d: read u8[67108864])
+    center_patch(a, d, 424, 22)
+    label(a, d, 31, 85, 76)
+    label(a, d, 32, 85, 92)
+    music = a[66310]
+    music += 33
+    label(a, d, music, 196, 76)
+    fx = a[66311]
+    fx += 33
+    label(a, d, fx, 196, 92)
+    pointer(a, d, 52, 69)
+    label(a, d, 23, 85, 160)
+    return
+
+fn intermission(a: write u32[4194304], d: read u8[67108864])
+    blit(a, d, 419, 0, 0)
+    shade_view(a)
+    id = a[67003]
+    id += 600
+    center_patch(a, d, id, 12)
+    center_patch(a, d, 425, 35)
+    blit(a, d, 426, 52, 66)
+    blit(a, d, 427, 52, 93)
+    blit(a, d, 428, 52, 120)
+    kills = a[65549]
+    items = a[65550]
+    seconds = a[65552]
+    rate = 35
+    seconds /= rate
+    number(a, d, kills, 261, 66, 120)
+    number(a, d, items, 261, 93, 120)
+    number(a, d, seconds, 261, 120, 120)
+    label(a, d, 28, 89, 178)
+    return
+
+fn draw_menu(a: write u32[4194304], d: read u8[67108864])
+    mode = a[66300]
+    if mode == 7 -> inter
+    if mode == 1 -> title
+    active = a[66306]
+    if active != 0 -> world
+    blit(a, d, 101, 0, 0)
+    -> dim
+  link world
+    draw_game(a, d)
+  link dim
+    shade_view(a)
+    if mode == 2 -> main
+    if mode == 3 -> chapters
+    if mode == 4 -> skills
+    if mode == 5 -> help
+    if mode == 6 -> options
+    label(a, d, 40, 113, 78)
+    label(a, d, 41, 67, 105)
+    return
+  link title
+    time = a[66302]
+    time >>= 8
+    time &= 1
+    time += 101
+    blit(a, d, time, 0, 0)
+    return
+  link main
+    main_menu(a, d)
+    return
+  link chapters
+    episodes(a, d)
+    return
+  link skills
+    choose_skill(a, d)
+    return
+  link help
+    help_screen(a, d)
+    return
+  link options
+    options_screen(a, d)
+    return
+  link inter
+    intermission(a, d)
+    return

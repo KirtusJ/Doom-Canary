@@ -1,0 +1,5 @@
+*.rows text eol=lf
+*.lean text eol=lf
+*.spo1 text eol=lf
+*.spe1 text eol=lf
+*.spx1 text eol=lf

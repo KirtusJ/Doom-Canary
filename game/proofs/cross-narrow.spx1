@@ -1,0 +1,12 @@
+SPX1
+SPO1 Z x y dx dy
+ge 65535 x +
+ge 65535 x -
+ge 65535 y +
+ge 65535 y -
+ge 65535 dx +
+ge 65535 dx -
+ge 65535 dy +
+ge 65535 dy -
+goal ge 2147483647 x dy * - y dx * +
+at 0 65535 -65535 0

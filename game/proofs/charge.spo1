@@ -1,0 +1,5 @@
+SPO1 Z q used
+ge 100 q -
+ge q 4 -
+eq used q 4 - -
+goal ge used 96 used - *

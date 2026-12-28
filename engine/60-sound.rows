@@ -1,0 +1,76 @@
+# The platform copies 315 unsigned PCM samples to SDL per game tic.
+fn audio(a: write u32[4194304], d: read u8[67108864])
+    req = a[65548]
+    a[65548] = 0
+    mute = a[66311]
+    if mute != 0 -> silence
+    if req == 0 -> continue
+    if req != 8 -> ordinary
+    # A short, filtered burst of noise follows the pressure jet.
+    a[66402] = 870
+    -> continue
+  link ordinary
+    req &= 31
+    req += 50000
+    sample = asset(d, req)
+    word = sample >> 2
+    len = asset(d, word)
+    sample += 4
+    a[66400] = sample
+    a[66401] = len
+    -> continue
+  link silence
+    a[66401] = 0
+    a[66402] = 0
+  link continue
+    bytes: u8[] = a + 0
+    ptr = a[66400]
+    remain = a[66401]
+    i = 0
+  link fill
+    value = 128
+    if remain == 0 -> write
+    ptr &= 67108863
+    value = d[ptr]
+    ptr += 1
+    remain -= 1
+  link write
+    bytes[i + 256000] = value
+    i += 1
+    if i < 315 -> fill
+    a[66400] = ptr
+    a[66401] = remain
+    return
+fn water_sound(a: write u32[4194304])
+    remaining = a[66402]
+    if remaining == 0 -> done
+    seed = a[66403]
+    last: i32 = a[66404]
+    filtered: i64 = last
+    buf: u8[] = a + 0
+    i = 0
+  link sample
+    seed *= 1664525
+    seed += 1013904223
+    high = seed >> 24
+    high &= 255
+    raw: i64 = high
+    raw -= 128
+    filtered *= 3
+    filtered += raw
+    filtered >>= 2
+    gain: i64 = remaining
+    v: i64 = filtered * gain
+    v >>= 10
+    v += 128
+    buf[i + 256000] = v
+    remaining -= 1
+    if remaining == 0 -> save
+    i += 1
+    if i < 315 -> sample
+  link save
+    a[66402] = remaining
+    a[66403] = seed
+    a[66404] = filtered
+  link done
+    return

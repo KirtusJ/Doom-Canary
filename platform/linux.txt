@@ -1,0 +1,494 @@
+# Linux device interface. These declarations describe the external SDL2
+# and libc ABI the linker promises to the checked code. All SDL handles
+# are opaque. They are passed back to SDL and never dereferenced here.
+doors Devices
+  door SDL_Init(flags: u32) -> i32 stack 1048576
+  door SDL_Quit() stack 1048576
+  door SDL_CreateWindow(title: read u8[23], x: i32, y: i32, w: i32, h: i32, flags: u32) -> u64 stack 1048576
+  door SDL_CreateRenderer(window, index: i32, flags: u32) -> u64 stack 1048576
+  door SDL_RenderSetLogicalSize(renderer, w: i32, h: i32) -> i32 stack 1048576
+  door SDL_CreateTexture(renderer, format: u32, mode: i32, w: i32, h: i32) -> u64 stack 1048576
+  door SDL_UpdateTexture(texture, rect, frame: read u32[64000], pitch: i32) -> i32 stack 1048576
+  door SDL_RenderClear(renderer) -> i32 stack 1048576
+  door SDL_RenderCopy(renderer, texture, source, dest) -> i32 stack 1048576
+  door SDL_RenderPresent(renderer) stack 1048576
+  door SDL_PollEvent(event: write u32[16]) -> i32 stack 1048576
+  door SDL_GetTicks64() -> u64 stack 1048576
+  door SDL_Delay(ms: u32) stack 1048576
+  door SDL_SetWindowFullscreen(window, flags: u32) -> i32 stack 1048576
+  door SDL_SetRelativeMouseMode(enabled: i32) -> i32 stack 1048576
+  door SDL_InitSubSystem(flags: u32) -> i32 stack 1048576
+  door SDL_OpenAudioDevice(name, capture: i32, wanted: read u32[8], obtained, changes: i32) -> u32 stack 1048576
+  door SDL_PauseAudioDevice(dev: u32, pause: i32) stack 1048576
+  door SDL_GetQueuedAudioSize(dev: u32) -> u32 stack 1048576
+  door SDL_QueueAudio(dev: u32, samples: read u32[79], len: u32) -> i32 stack 1048576
+  door SDL_CloseAudioDevice(dev: u32) stack 1048576
+  door SDL_DestroyTexture(texture) stack 1048576
+  door SDL_DestroyRenderer(renderer) stack 1048576
+  door SDL_DestroyWindow(window) stack 1048576
+  door getenv(name: read u8[19]) -> u64 stack 1048576
+  door read(fd: i32, buf: write u64[1], len) -> i64 stack 1048576
+  door write(fd: i32, buf: read u32[64079], len) -> i64 stack 1048576
+
+  door SDL_GetPrefPath(org, app: read u8[12]) -> u64 stack 1048576
+  door SDL_strlcpy(dst: write u8[1024], src, n) -> u64 stack 1048576
+  door SDL_free(ptr) stack 1048576
+  door mkstemp(path: write u8[1024]) -> i32 stack 1048576
+  door close(fd: i32) -> i32 stack 1048576
+  door fdopen(fd: i32, mode: read u8[3]) -> u64 stack 1048576
+  door fopen(path: read u8[1024], mode: read u8[3]) -> u64 stack 1048576
+  door fread(dst: write u32[4194308], size, count, stream) -> u64 stack 1048576
+  door fwrite(src: read u32[4194308], size, count, stream) -> u64 stack 1048576
+  door fgetc(stream) -> i32 stack 1048576
+  door fclose(stream) -> i32 stack 1048576
+  door rename(src: read u8[1024], dst: read u8[1024]) -> i32 stack 1048576
+  door unlink(path: read u8[1024]) -> i32 stack 1048576
+
+table SAVE_APP: u8 = 100 111 111 109 45 99 97 110 97 114 121 0
+table SAVE_RB: u8 = 114 98 0
+table SAVE_WB: u8 = 119 98 0
+table SAVE_NAME: u8 = 113 117 105 99 107 46 100 99 115 0
+table SAVE_TEMP: u8 = 116 109 112 88 88 88 88 88 88 0
+
+table WINDOW_TITLE: u8 = 70 114 101 101 100 111 111 109 32 47 32 68 111 111 109 32 67 97 110 97 114 121 0
+table REPLAY_ENV: u8 = 68 79 79 77 95 67 65 78 65 82 89 95 82 69 80 76 65 89 0
+# SDL scancode to engine button bit, identical for both hands.
+table BUTTONS: u64 =
+    0 0 0 0 16 0 0 32 128 0 0 0 0 0 0 0
+    0 0 0 0 0 0 2 0 0 0 1 0 0 0 512 1024
+    2048 4096 8192 16384 32768 65536 131072 0 1048576 524288 0 262144 268435456 0 0 0
+    0 0 0 0 0 0 33554432 67108864 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 8
+    4 4194304 2097152 0 0 0 0 0 2199023255552 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    64 256 0 0 134217728 536870912 0 0
+
+# Device record: window, renderer, texture, audio id, held keys,
+# fullscreen flag, relative mouse flag, target clock, replay flag.
+fn open_sound(h: Devices) -> u32
+    spec: local u32[8]
+    spec[0] = 11025
+    spec[1] = 65544
+    spec[2] = 512
+    spec[3] = 0
+    spec[4] = 0
+    spec[5] = 0
+    spec[6] = 0
+    spec[7] = 0
+    rc: i32 = h.SDL_InitSubSystem(16)
+    if rc != 0 -> silent
+    dev: u32 = h.SDL_OpenAudioDevice(0, 0, spec, 0, 0)
+    if dev == 0 -> silent
+    h.SDL_PauseAudioDevice(dev, 0)
+    return dev
+  link silent
+    return 0
+
+fn open_view(h: Devices, r: write u64[10]) -> u64
+    rc: i32 = h.SDL_Init(32)
+    if rc != 0 -> init_error
+    title = WINDOW_TITLE
+    w = h.SDL_CreateWindow(title, 805240832, 805240832, 960, 720, 36)
+    r[0] = w
+    if w == 0 -> window_error
+    v = h.SDL_CreateRenderer(w, -1, 0)
+    r[1] = v
+    if v == 0 -> render_error
+    rc = h.SDL_RenderSetLogicalSize(v, 320, 240)
+    if rc != 0 -> render_error
+    # SDL_PIXELFORMAT_ARGB8888, streaming. The source is 320x200.
+    t = h.SDL_CreateTexture(v, 372645892, 1, 320, 200)
+    r[2] = t
+    if t == 0 -> texture_error
+    dev: u32 = open_sound(h)
+    r[3] = dev
+    r[4] = 0
+    r[5] = 0
+    r[6] = 0
+    name = REPLAY_ENV
+    mode = h.getenv(name)
+    r[8] = mode
+    if mode != 0 -> ready
+    rc = h.SDL_SetRelativeMouseMode(1)
+    if rc != 0 -> ready
+    r[6] = 1
+  link ready
+    return 0
+  link init_error
+    return 1
+  link window_error
+    return 2
+  link render_error
+    return 3
+  link texture_error
+    return 4
+
+fn close_view(h: Devices, r: read u64[10])
+    dev: u32 = r[3]
+    if dev == 0 -> skip
+    h.SDL_CloseAudioDevice(dev)
+  link skip
+    t = r[2]
+    h.SDL_DestroyTexture(t)
+    v = r[1]
+    h.SDL_DestroyRenderer(v)
+    w = r[0]
+    h.SDL_DestroyWindow(w)
+    h.SDL_Quit()
+    return
+
+# Capture quick taps even when down and up arrive in the same tic.
+# A held alias (e.g. right Ctrl) survives releasing the other one.
+fn poll(h: Devices, r: write u64[10]) -> u64
+    e: local u32[16]
+    pressed = 0
+    r[9] = 0
+    dx: i32 = 0
+  link next
+    rc: i32 = h.SDL_PollEvent(e)
+    if rc == 0 -> done
+    kind = e[0]
+    if kind == 256 -> quit
+    if kind == 512 -> window
+    if kind == 1024 -> motion
+    if kind == 1025 -> mouse
+    if kind == 1026 -> mouse
+    if kind == 768 -> key
+    if kind != 769 -> next
+  link key
+    sc = e[4]
+    if sc >= 232 -> next
+    repeat = e[3]
+    repeat &= 65280
+    if repeat != 0 -> next
+    tableKeys = BUTTONS
+    mask = tableKeys[sc]
+    if kind == 769 -> up
+    if sc == 59 -> save
+    if sc == 60 -> load
+    if sc == 67 -> quit
+    if sc == 68 -> fullscreen
+    if sc == 69 -> capture
+    -> down
+  link motion
+    active = r[6]
+    if active == 0 -> next
+    delta: i32 = e[7]
+    dx += delta
+    -> next
+  link mouse
+    btn = e[4]
+    btn &= 255
+    mask = 281474976710656
+    if btn == 1 -> mapped
+    if btn != 3 -> next
+    mask = 562949953421312
+  link mapped
+    if kind == 1026 -> up
+  link down
+    pressed |= mask
+    held = r[4]
+    held |= mask
+    r[4] = held
+    -> next
+  link up
+    held = r[4]
+    mask ^= 18446744073709551615
+    held &= mask
+    r[4] = held
+    -> next
+  link window
+    event = e[3]
+    event &= 255
+    if event == 14 -> quit
+    if event != 13 -> next
+    r[4] = 0
+    pressed = 0
+    dx = 0
+    -> next
+  link save
+    r[9] = 1
+    -> next
+  link load
+    r[9] = 2
+    -> next
+  link fullscreen
+    mode = r[5]
+    mode ^= 4097
+    r[5] = mode
+    f: u32 = mode
+    w = r[0]
+    h.SDL_SetWindowFullscreen(w, f)
+    -> next
+  link capture
+    grab = r[6]
+    grab ^= 1
+    capture_flag: i32 = grab
+    rc = h.SDL_SetRelativeMouseMode(capture_flag)
+    if rc != 0 -> next
+    r[6] = grab
+    -> next
+  link done
+    allKeys = r[4]
+    allKeys |= pressed
+    secondary = allKeys >> 21
+    mouseKeys = allKeys >> 42
+    allKeys |= secondary
+    allKeys |= mouseKeys
+    allKeys &= 2097151
+    if dx <= 0 -> left
+    allKeys |= 8
+  link left
+    if dx >= 0 -> return_keys
+    allKeys |= 4
+  link return_keys
+    return allKeys
+  link quit
+    return 2097152
+
+# One tic is 1000/35 ms. Maintain the target in units of 1/35 ms
+# and reset the origin on a stall longer than four tics.
+fn pace(h: Devices, r: write u64[10])
+    now = h.SDL_GetTicks64()
+    now *= 35
+    target = r[7]
+    target += 1000
+    limit = target + 4000
+    if now < limit -> wait
+    target = now
+  link wait
+    r[7] = target
+    if now >= target -> done
+    remaining = target - now
+    remaining += 34
+    rate = 35
+    remaining = remaining / rate
+    delay: u32 = remaining
+    h.SDL_Delay(delay)
+  link done
+    return
+
+fn display(h: Devices, r: read u64[10], a: read u32[4194304]) -> u64
+    t = r[2]
+    v = r[1]
+    rc: i32 = h.SDL_UpdateTexture(t, 0, a, 1280)
+    if rc != 0 -> failed
+    rc = h.SDL_RenderClear(v)
+    if rc != 0 -> failed
+    rc = h.SDL_RenderCopy(v, t, 0, 0)
+    if rc != 0 -> failed
+    h.SDL_RenderPresent(v)
+    dev: u32 = r[3]
+    if dev == 0 -> done
+    queued: u32 = h.SDL_GetQueuedAudioSize(dev)
+    if queued > 1575 -> done
+    samples: u32[] = a + 256000
+    h.SDL_QueueAudio(dev, samples, 315)
+  link done
+    return 0
+  link failed
+    return 5
+
+# Replay mode uses little-endian u64 key words from stdin. Each rendered
+# tic is returned on stdout as the source framebuffer and 315 PCM bytes.
+fn read_keys(h: Devices, r: write u64[10]) -> u64
+    stamp: local u64[1]
+    keys = poll(h, r)
+    if keys == 2097152 -> done
+    mode = r[8]
+    if mode == 0 -> done
+    n: i64 = h.read(0, stamp, 8)
+    if n == 0 -> eof
+    if n != 8 -> invalid
+    keys = stamp[0]
+    keys &= 2097151
+  link done
+    return keys
+  link eof
+    return 2097152
+  link invalid
+    return 4194304
+
+# The temp region is distinct from live memory. No game byte changes
+# until a full slot with the expected version and checksum is available.
+# This inexpensive checksum detects accidental damage, not forgery.
+fn slot_checksum(data: read u32[4194304]) -> u64
+    checksum = 14695981039346656037
+    prime = 1099511628211
+    i = 0
+  link again
+    word = data[i]
+    checksum ^= word
+    checksum *= prime
+    i += 1
+    if i < 4194304 -> again
+    return checksum
+
+fn slot_copy(dst: write u32[4194304], src: read u32[4194304])
+    i = 0
+  link again
+    block: u32x4 = src[i]
+    dst[i] = block
+    i += 4
+    if i < 4194304 -> again
+    return
+
+fn slot_path(h: Devices, path: write u8[1024], tmp: write u8[1024]) -> u64
+    app = SAVE_APP
+    pref = h.SDL_GetPrefPath(0,app)
+    if pref == 0 -> error
+    at = h.SDL_strlcpy(path,pref,1024)
+    h.SDL_strlcpy(tmp,pref,1024)
+    h.SDL_free(pref)
+    if at > 1000 -> error
+    suffix = SAVE_NAME
+    pattern = SAVE_TEMP
+    i = 0
+  link append
+    if at >= 1024 -> error
+    c = suffix[i]
+    path[at] = c
+    c = pattern[i]
+    tmp[at] = c
+    at += 1
+    i += 1
+    if i < 10 -> append
+    return 1
+  link error
+    return 0
+
+fn slot_write(h: Devices, path: read u8[1024], tmp: write u8[1024], buf: read u32[4194308]) -> u64
+    fd: i32 = h.mkstemp(tmp)
+    if fd < 0 -> error
+    mode = SAVE_WB
+    file = h.fdopen(fd,mode)
+    if file == 0 -> failed_open
+    count = h.fwrite(buf,16777232,1,file)
+    rc: i32 = h.fclose(file)
+    if count != 1 -> discard
+    if rc != 0 -> discard
+    rc = h.rename(tmp,path)
+    if rc != 0 -> discard
+    return 1
+  link failed_open
+    h.close(fd)
+  link discard
+    h.unlink(tmp)
+  link error
+    return 3
+
+fn slot_read(h: Devices, path: read u8[1024], buf: write u32[4194308]) -> u64
+    mode = SAVE_RB
+    file = h.fopen(path,mode)
+    if file == 0 -> error
+    count = h.fread(buf,16777232,1,file)
+    tail: i32 = h.fgetc(file)
+    rc: i32 = h.fclose(file)
+    if count != 1 -> error
+    if tail >= 0 -> error
+    if rc != 0 -> error
+    magic = buf[4194304]
+    if magic != 827540292 -> error
+    version = buf[4194305]
+    if version != 1 -> error
+    checksum = slot_checksum(buf)
+    lo = buf[4194306]
+    hi = buf[4194307]
+    hi <<= 32
+    lo |= hi
+    if checksum != lo -> error
+    return 2
+  link error
+    return 3
+
+fn slot(h: Devices, a: write u32[4194304], buf: write u32[4194308], action)
+    path: local u8[1024]
+    tmp: local u8[1024]
+    valid = slot_path(h,path,tmp)
+    if valid != 1 -> error
+    if action != 1 -> restore
+    slot_copy(buf,a)
+    checksum = slot_checksum(buf)
+    buf[4194304] = 827540292
+    buf[4194305] = 1
+    buf[4194306] = checksum
+    checksum >>= 32
+    buf[4194307] = checksum
+    status = slot_write(h,path,tmp,buf)
+    a[66098] = status
+    return
+  link restore
+    status = slot_read(h,path,buf)
+    if status != 2 -> error
+    slot_copy(a,buf)
+    a[66098] = 2
+    return
+  link error
+    a[66098] = 3
+    return
+
+fn desktop_entry(h: Devices, a: write u32[4194304], d: read u8[67108864], temp: write u32[4194308]) -> i32
+    r: local u64[10]
+    init_status = open_view(h,r)
+    if init_status != 0 -> error
+    boot(a,d)
+    start_ms = h.SDL_GetTicks64()
+    start_ms *= 35
+    r[7] = start_ms
+  link frame
+    keys = read_keys(h,r)
+    if keys == 2097152 -> success
+    if keys == 4194304 -> bad_input
+    action = r[9]
+    if action != 0 -> service
+    action = a[66097]
+    if action == 0 -> simulate
+    if action > 2 -> simulate
+  link service
+    a[66097] = 0
+    if action != 1 -> allowed
+    screen = a[66300]
+    if screen == 0 -> allowed
+    a[66098] = 3
+    -> simulate
+  link allowed
+    slot(h,a,temp,action)
+    a[66097] = 0
+  link simulate
+    tick(a,d,keys)
+    leave = a[66099]
+    if leave == 1 -> success
+    status = display(h,r,a)
+    if status != 0 -> finished
+    replay = r[8]
+    if replay == 0 -> real_time
+    n: i64 = h.write(1,a,256315)
+    if n != 256315 -> bad_output
+    -> frame
+  link real_time
+    pace(h,r)
+    -> frame
+  link success
+    status = 0
+    -> finished
+  link bad_input
+    status = 6
+    -> finished
+  link bad_output
+    status = 7
+  link finished
+    close_view(h,r)
+    -> return_status
+  link error
+    status = init_status
+    h.SDL_Quit()
+  link return_status
+    rc: i32 = status
+    return rc

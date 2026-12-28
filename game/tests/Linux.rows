@@ -1,0 +1,58 @@
+# Test-only entry, to be linked by the existing Humboldt ELF linker.
+# It receives the same Linux arena, zeroed at program start, and assets.
+fn desktop_entry(unused, a: write u32[4194304], d: read u8[67108864], temp: write u32[4194308]) -> i32
+    code = qa_unlock(a)
+    if code != 0 -> unlock
+    code = qa_collision(a)
+    if code != 0 -> collision
+    code = qa_lock(a)
+    if code != 0 -> lock
+    code = qa_hidden(a)
+    if code != 0 -> hidden
+    code = qa_combat(a, d)
+    if code != 0 -> combat
+    code = qa_progress(a, d, 16)
+    if code != 0 -> boss2
+    code = qa_progress(a, d, 25)
+    if code != 0 -> boss3
+    code = qa_pad(a, d)
+    if code != 0 -> pad
+    skill = 1
+  link difficulty
+    level = 0
+  link sweep
+    code = qa_map(a, d, level, skill)
+    if code != 0 -> map
+    level += 1
+    if level < 68 -> sweep
+    skill += 1
+    if skill <= 5 -> difficulty
+    return 0
+  link unlock
+    code += 10
+    return code
+  link collision
+    code += 20
+    return code
+  link lock
+    code += 30
+    return code
+  link hidden
+    code += 40
+    return code
+  link combat
+    code += 50
+    return code
+  link boss2
+    code += 60
+    return code
+  link boss3
+    code += 70
+    return code
+  link pad
+    code += 90
+    return code
+  link map
+    code += 80
+    return code
+

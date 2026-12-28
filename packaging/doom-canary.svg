@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128">
+  <title>Doom Canary</title>
+  <path fill="#0a1121" d="M9 1h46v3h5v5h3v46h-3v5h-5v3H9v-3H4v-5H1V9h3V4h5z"/>
+  <path fill="#203654" d="M10 5h44v3h3v3h2v33H5V11h2V8h3z"/>
+  <path fill="#0f243f" d="M5 35h5v-9h6v7h8v-9h29v-7h6v29H5z"/>
+  <path fill="#0f96c4" d="M5 43h5v-4h5v5h6v4h21v-4h7v-4h6v-5h4v15h-3v5h-5v2H13v-2H8v-5H5z"/>
+  <path fill="#65edff" d="M5 39h6v4H5zm9 5h7v4h-7zm28 0h7v4h-7zm7-4h5v4h-5zm6-6h4v6h-4zm-28 18h10v3H27z"/>
+  <path fill="#080f19" d="M12 18h5v-6h8V7h16v5h6v5h5v9h4v8h-5v5h-8v6h-5v5H17v-5h-6v-7H8V23h4z"/>
+  <path fill="#c57315" d="M12 25h4v-6h5v-5h6v-4h12v4h5v5h4v8H34v11h6v5h-5v4H20v-4h-6v-6h-2z"/>
+  <path fill="#ffd337" d="M16 24h3v-5h5v-4h6v-5h8v4h5v6h5v5H30v5h-4v6h9v6H21v-3h-5z"/>
+  <path fill="#ffef88" d="M19 21h5v-6h7v-3h6v5h-8v4h-5v4h-5z"/>
+  <path fill="#0a1627" d="M23 21h7v3h20v6h-5v5H30v-3h-5v-6h-2z"/>
+  <path fill="#63ecff" d="M31 26h14v3h-4v2h-7v-2h-3z"/>
+  <path fill="#fff" d="M33 26h5v2h-5z"/>
+  <path fill="#f97d20" d="M44 30h8v3h4v2H45v3H35v-3h5v-2h4z"/>
+  <path fill="#ffc151" d="M45 30h6v3h-6z"/>
+  <path fill="#513421" d="M14 26h8v8h-8z"/>
+  <path fill="#ffce37" d="M16 28h4v4h-4z"/>
+</svg>

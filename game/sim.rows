@@ -1,0 +1,590 @@
+# Simulation, one 35 Hz tic per call. Signed map coordinates occupy
+# the low 32 bits of each slot. Arithmetic on geometry uses 64 bits.
+# 65536..65561 are the HUD and camera interface. Private fields:
+# 65562 old keys, 563/564 momentum in 1/65536, 565/566 subpixel offsets,
+# 567 held turn count, 568 random state, 569 weapon cooldown,
+# 570..573 power tics, 574 backpack, 575 berserk, 576 last shot.
+# 330000 + sector stores the current door or lift target.
+# 334096 + sector carries the movement kind.
+# Things +6 hp +7 animation +8 tics +9 cooldown +10 sight +11 wake counter.
+
+fn sim_sign(x) -> i64
+    w: i32 = x
+    v: i64 = w
+    return v
+
+fn sim_abs(x: i64) -> u64
+    if x >= 0 -> done
+    x = 0 - x
+  link done
+    return x
+
+fn sim_rng(a: write u32[4194304]) -> u64
+    n = a[65568]
+    n *= 1664525
+    n += 1013904223
+    a[65568] = n
+    n >>= 16
+    n &= 255
+    return n
+
+fn sim_dec(a: write u32[4194304], i) -> u64
+    i &= 4194303
+    v = a[i]
+    if v == 0 -> done
+    v -= 1
+    a[i] = v
+  link done
+    return v
+
+fn sim_foe(t) -> u64
+    if t == 3004 -> grunt
+    if t == 2035 -> grunt
+    if t == 9 -> shotgun
+    if t == 64 -> vile
+    if t == 66 -> skel
+    if t == 67 -> manc
+    if t == 65 -> chain
+    if t == 3001 -> troo
+    if t == 3002 -> dog
+    if t == 58 -> dog
+    if t == 3005 -> orb
+    if t == 71 -> orb
+    if t == 3003 -> baron
+    if t == 69 -> knight
+    if t == 68 -> knight
+    if t == 3006 -> soul
+    if t == 72 -> soul
+    if t == 7 -> spid
+    if t == 16 -> cybr
+    if t == 84 -> wolf
+    if t == 88 -> brain
+    return 0
+  link grunt
+    return 20
+  link shotgun
+    return 30
+  link vile
+    return 700
+  link skel
+    return 300
+  link manc
+    return 600
+  link chain
+    return 70
+  link troo
+    return 60
+  link dog
+    return 150
+  link orb
+    return 400
+  link baron
+    return 1000
+  link knight
+    return 500
+  link soul
+    return 100
+  link spid
+    return 3000
+  link cybr
+    return 4000
+  link wolf
+    return 50
+  link brain
+    return 250
+
+fn sim_place(a: write u32[4194304], p)
+    p &= 4194288
+    x = a[p]
+    y = a[p + 1]
+    angle = a[p + 2]
+    sec = a[p + 5]
+    a[65536] = x
+    a[65537] = y
+    angle *= 8192
+    unit = 360
+    angle /= unit
+    angle &= 8191
+    a[65538] = angle
+    a[65539] = sec
+    sec &= 4095
+    sec <<= 3
+    z = a[sec + 262144]
+    a[65561] = z
+    a[65563] = 0
+    a[65564] = 0
+    a[65565] = 0
+    a[65566] = 0
+    return
+
+# Classic solid thing radii. The authored records hold radius in +12.
+fn sim_radius(kind) -> u64
+    if kind == 2035 -> r10
+    if kind == 888 -> r12
+    if kind == 3006 -> r16
+    if kind == 72 -> r16
+    if kind == 88 -> r16
+    if kind == 85 -> r16
+    if kind == 86 -> r16
+    if kind == 2028 -> r16
+    if kind == 30 -> r16
+    if kind == 31 -> r16
+    if kind == 32 -> r16
+    if kind == 33 -> r16
+    if kind == 37 -> r16
+    if kind == 36 -> r16
+    if kind == 41 -> r16
+    if kind == 42 -> r16
+    if kind == 43 -> r16
+    if kind == 44 -> r16
+    if kind == 45 -> r16
+    if kind == 46 -> r16
+    if kind == 55 -> r16
+    if kind == 56 -> r16
+    if kind == 57 -> r16
+    if kind == 47 -> r16
+    if kind == 48 -> r16
+    if kind == 35 -> r16
+    if kind == 49 -> r16
+    if kind == 50 -> r16
+    if kind == 51 -> r16
+    if kind == 52 -> r16
+    if kind == 53 -> r16
+    if kind == 28 -> r16
+    if kind == 27 -> r16
+    if kind == 29 -> r16
+    if kind == 25 -> r16
+    if kind == 26 -> r16
+    if kind == 70 -> r16
+    if kind == 73 -> r16
+    if kind == 74 -> r16
+    if kind == 75 -> r16
+    if kind == 76 -> r16
+    if kind == 77 -> r16
+    if kind == 78 -> r16
+    if kind == 3004 -> r20
+    if kind == 9 -> r20
+    if kind == 64 -> r20
+    if kind == 66 -> r20
+    if kind == 65 -> r20
+    if kind == 3001 -> r20
+    if kind == 84 -> r20
+    if kind == 3003 -> r24
+    if kind == 69 -> r24
+    if kind == 3002 -> r30
+    if kind == 58 -> r30
+    if kind == 3005 -> r31
+    if kind == 71 -> r31
+    if kind == 54 -> r32
+    if kind == 16 -> r40
+    if kind == 67 -> r48
+    if kind == 68 -> r64
+    if kind == 7 -> r128
+    return 0
+  link r10
+    return 10
+  link r12
+    return 12
+  link r16
+    return 16
+  link r20
+    return 20
+  link r24
+    return 24
+  link r30
+    return 30
+  link r31
+    return 31
+  link r32
+    return 32
+  link r40
+    return 40
+  link r48
+    return 48
+  link r64
+    return 64
+  link r128
+    return 128
+
+fn sim_spawn(a: write u32[4194304], p, skill)
+    p &= 4194288
+    kind = a[p + 3]
+    flags = a[p + 4]
+    a[p + 6] = 0
+    a[p + 7] = 5
+    a[p + 8] = 0
+    a[p + 9] = 0
+    a[p + 10] = 0
+    a[p + 11] = 0
+    a[p + 12] = 0
+    if kind == 1 -> start
+    if kind <= 4 -> done
+    if kind == 11 -> done
+    if kind == 14 -> done
+    if kind == 87 -> done
+    if kind == 89 -> done
+    mp = flags & 16
+    if mp != 0 -> done
+    flags &= skill
+    if flags == 0 -> done
+    radius = sim_radius(kind)
+    p &= 4194288
+    a[p + 12] = radius
+    hp = sim_foe(kind)
+    p &= 4194288
+    a[p + 6] = hp
+    a[p + 7] = 0
+  link done
+    return
+  link start
+    sim_place(a, p)
+    return
+
+# Build narrow update lists once. The raw sector light remains available
+# as the high point of each strobe, glow and flicker cycle.
+fn sim_index(a: write u32[4194304])
+    i = 0
+    n = a[67000]
+    scroll = 0
+    warp = 0
+  link lines
+    if i >= n -> sectors
+    if i >= 8192 -> sectors
+    p = i << 4
+    kind = a[p + 131079]
+    if kind == 48 -> conveyor
+    if kind == 125 -> portal
+    if kind == 126 -> portal
+    if kind == 39 -> portal
+    if kind == 97 -> portal
+    -> more
+  link conveyor
+    j = scroll & 8191
+    a[j + 360000] = i
+    scroll += 1
+    -> more
+  link portal
+    j = warp & 8191
+    p += 131072
+    a[j + 370000] = p
+    warp += 1
+  link more
+    i += 1
+    -> lines
+  link sectors
+    a[65587] = scroll
+    a[65588] = warp
+    i = 0
+    count = a[67001]
+  link init
+    if i >= count -> done
+    if i >= 4096 -> done
+    off = i << 3
+    light = a[off + 262148]
+    a[i + 380000] = light
+    i += 1
+    -> init
+  link done
+    return
+
+fn game_reset(a: write u32[4194304])
+    i = 0
+  link zero
+    a[i + 65536] = 0
+    i += 1
+    if i < 128 -> zero
+    a[65540] = 100
+    a[65542] = 2
+    a[65543] = 50
+    a[65553] = 6
+    a[65554] = 50
+    a[65568] = 1
+    sim_index(a)
+    i = 0
+  link zero_doors
+    a[i + 334096] = 0
+    i += 1
+    if i < 4096 -> zero_doors
+    d = a[67004]
+    skill = 2
+    if d < 3 -> too_young
+    if d == 3 -> things
+    skill = 4
+    -> things
+  link too_young
+    skill = 1
+  link things
+    n = a[67002]
+    a[65580] = n
+    i = 0
+  link more
+    if i >= n -> done
+    if i >= 2048 -> done
+    p = i << 4
+    p += 294912
+    sim_spawn(a, p, skill)
+    i += 1
+    -> more
+  link done
+    return
+
+
+# Signed cross product against a directed linedef. The sign gives its side.
+fn sim_side(a: read u32[4194304], p, x: i64, y: i64) -> i64
+    p &= 4194288
+    x1: i32 = a[p]
+    y1: i32 = a[p + 1]
+    x2: i32 = a[p + 2]
+    y2: i32 = a[p + 3]
+    u: i64 = x1
+    v: i64 = y1
+    dx: i64 = x2
+    dy: i64 = y2
+    x -= u
+    y -= v
+    dx -= u
+    dy -= v
+    x *= dy
+    y *= dx
+    x -= y
+    return x
+
+# A disk can only hit a finite wall inside its expanded bounding box
+# and within r times wall length of the infinite line.
+fn sim_near(a: read u32[4194304], p, x: i64, y: i64, r: i64) -> u64
+    p &= 4194288
+    x1: i32 = a[p]
+    x2: i32 = a[p + 2]
+    u: i64 = x1
+    v: i64 = x2
+    low: i64 = x - r
+    high: i64 = x + r
+    if u >= low -> test_right
+    if v < low -> miss
+  link test_right
+    if u <= high -> vertical
+    if v > high -> miss
+  link vertical
+    y1: i32 = a[p + 1]
+    y2: i32 = a[p + 3]
+    b: i64 = y1
+    c: i64 = y2
+    low = y - r
+    high = y + r
+    if b >= low -> test_top
+    if c < low -> miss
+  link test_top
+    if b <= high -> cross
+    if c > high -> miss
+  link cross
+    z: i64 = sim_side(a, p, x, y)
+    len = a[p + 9]
+    r *= len
+    if z > r -> miss
+    z = 0 - z
+    if z > r -> miss
+    return 1
+  link miss
+    return 0
+
+# Modes 0 sight, 1 player, 3 walking monster.
+fn sim_wall(a: read u32[4194304], p, z: i64, mode) -> u64
+    p &= 4194288
+    back = a[p + 5]
+    if back >= 4096 -> solid
+    flags = a[p + 6]
+    flags &= mode
+    if flags != 0 -> solid
+    front = a[p + 4]
+    front &= 4095
+    front <<= 3
+    back <<= 3
+    l: i32 = a[front + 262144]
+    h: i32 = a[front + 262145]
+    m: i32 = a[back + 262144]
+    n: i32 = a[back + 262145]
+    if l >= m -> high
+    l = m
+  link high
+    if h <= n -> height
+    h = n
+  link height
+    if h <= l -> solid
+    if mode == 0 -> open
+    floor: i64 = l
+    ceil: i64 = h
+    step: i64 = floor - z
+    if step > 24 -> solid
+    if floor > z -> head
+    floor = z
+  link head
+    ceil -= floor
+    if ceil < 56 -> solid
+  link open
+    return 0
+  link solid
+    return 1
+
+# When the player drops from a ledge, the higher side may still overlap
+# the player radius. Permit retreat from the line on the same side only.
+fn sim_retreat(a: read u32[4194304], p, x: i64, y: i64) -> u64
+    now: i64 = sim_side(a, p, x, y)
+    u: i32 = a[65536]
+    v: i32 = a[65537]
+    sx: i64 = u
+    sy: i64 = v
+    prev: i64 = sim_side(a, p, sx, sy)
+    if prev == 0 -> yes
+    if prev > 0 -> positive
+    if now < prev -> yes
+    return 0
+  link positive
+    if now <= prev -> no
+  link yes
+    return 1
+  link no
+    return 0
+
+fn sim_clear(a: read u32[4194304], x: i64, y: i64, z: i64, mode) -> u64
+    p = 131072
+  link check
+    n = a[67000]
+    n <<= 4
+    n += 131072
+    if p >= n -> yes
+    if p >= 262144 -> yes
+    near = sim_near(a, p, x, y, 15)
+    if near == 0 -> more
+    solid = sim_wall(a, p, z, mode)
+    if solid == 0 -> more
+    if mode != 1 -> no
+    back = sim_retreat(a, p, x, y)
+    if back == 0 -> no
+  link more
+    p += 16
+    -> check
+  link yes
+    return 1
+  link no
+    return 0
+
+# A sight or trigger ray always starts at the player and ends at (x,y).
+# Require the endpoints of each segment to straddle the other segment.
+fn sim_segments(a: read u32[4194304], p, x: i64, y: i64, origin) -> u64
+    p &= 4194288
+    u: i64 = sim_side(a, p, x, y)
+    origin &= 4194288
+    px: i32 = a[origin]
+    py: i32 = a[origin + 1]
+    tx: i64 = px
+    ty: i64 = py
+    v: i64 = sim_side(a, p, tx, ty)
+    u ^= v
+    if u >= 0 -> no
+    p &= 4194288
+    origin &= 4194288
+    px2: i32 = a[origin]
+    py2: i32 = a[origin + 1]
+    ox: i64 = px2
+    oy: i64 = py2
+    x -= ox
+    y -= oy
+    x1: i32 = a[p]
+    x2: i32 = a[p + 2]
+    y1: i32 = a[p + 1]
+    y2: i32 = a[p + 3]
+    s: i64 = x1
+    t: i64 = y1
+    s -= ox
+    t -= oy
+    s *= y
+    t *= x
+    s -= t
+    q: i64 = x2
+    r: i64 = y2
+    q -= ox
+    r -= oy
+    q *= y
+    r *= x
+    q -= r
+    s ^= q
+    if s >= 0 -> no
+    return 1
+  link no
+    return 0
+
+fn sim_cross(a: read u32[4194304], p, x: i64, y: i64) -> u64
+    hit = sim_segments(a, p, x, y, 65536)
+    return hit
+
+# Compare the height of the sight ray at a portal against its actual
+# opening, retaining the determinant as denominator throughout.
+fn sim_occluded(a: read u32[4194304], p, x: i64, y: i64, z: i64) -> u64
+    p &= 4194288
+    back = a[p + 5]
+    if back >= 4096 -> blocked
+    end: i64 = sim_side(a, p, x, y)
+    px: i32 = a[65536]
+    py: i32 = a[65537]
+    ox: i64 = px
+    oy: i64 = py
+    start: i64 = sim_side(a, p, ox, oy)
+    if start >= 0 -> endsign
+    start = 0 - start
+  link endsign
+    if end >= 0 -> interpolate
+    end = 0 - end
+  link interpolate
+    h: i32 = a[65561]
+    eye: i64 = h
+    eye += 41
+    den: i64 = start + end
+    eye *= end
+    z *= start
+    eye += z
+    p &= 4194288
+    other = a[p + 4]
+    other &= 4095
+    other <<= 3
+    b = a[p + 5]
+    b &= 4095
+    b <<= 3
+    f1: i32 = a[other + 262144]
+    f2: i32 = a[b + 262144]
+    c1: i32 = a[other + 262145]
+    c2: i32 = a[b + 262145]
+    if f1 >= f2 -> floor
+    f1 = f2
+  link floor
+    if c1 <= c2 -> ceiling
+    c1 = c2
+  link ceiling
+    lo: i64 = f1
+    hi: i64 = c1
+    lo *= den
+    hi *= den
+    if eye <= lo -> blocked
+    if eye >= hi -> blocked
+    return 0
+  link blocked
+    return 1
+
+fn sim_visible(a: read u32[4194304], x: i64, y: i64, z: i64) -> u64
+    p = 131072
+    n = a[67000]
+    n <<= 4
+    n += 131072
+  link check
+    if p >= n -> yes
+    if p >= 262144 -> yes
+    hit = sim_cross(a, p, x, y)
+    if hit == 0 -> more
+    solid = sim_occluded(a, p, x, y, z)
+    if solid != 0 -> no
+  link more
+    p += 16
+    -> check
+  link yes
+    return 1
+  link no
+    return 0

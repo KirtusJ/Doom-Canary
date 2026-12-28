@@ -1,0 +1,269 @@
+# A reservoir, valve assembly and ribbed pressure pump. All drawing is
+# integer scanlines in the same 320 by 200 surface as the IWAD patches.
+fn water_span(a: write u32[4194304], x: i64, y: i64, w, color)
+    ox: i32 = a[66200]
+    oy: i32 = a[66201]
+    u: i64 = ox
+    v: i64 = oy
+    x += u
+    y += v
+    if y < 0 -> done
+    if y >= 168 -> done
+    if x < 0 -> done
+    if x >= 320 -> done
+    i: u64 = y
+    i *= 320
+    j: u64 = x
+    i += j
+    end = i + w
+    color |= 4278190080
+  link line
+    if i >= end -> done
+    if i >= 53760 -> done
+    a[i] = color
+    i += 1
+    -> line
+  link done
+    return
+
+# Color ramps, dark to light. Three shell colors and a glass tube.
+table hydro: u32 =
+    397859 795450 1455688 2707043 3695735 6519452 10204864 14612213
+    3674129 8139291 12200964 15750921 16743949 16758562 16770164 16775351
+    21282 40021 52315 64480 3473336 7992779 12254932 16383743
+    18491 28033 42688 52714 4323838 8183039 12450559 16252927
+
+fn hydrotube(a: write u32[4194304], left: i64, y: i64, w, ramp)
+    tab = hydro
+    j = ramp & 24
+    shade = tab[j]
+    water_span(a, left, y, w, 331029)
+    if w < 6 -> done
+    left += 1
+    w -= 2
+    water_span(a, left, y, w, shade)
+    left += 1
+    w -= 3
+    k = ramp & 24
+    tab2 = hydro
+    base = tab2[k + 3]
+    water_span(a, left, y, w, base)
+    step = w >> 2
+    left += step
+    left -= 1
+    k2 = ramp & 24
+    tab3 = hydro
+    gloss = tab3[k2 + 5]
+    water_span(a, left, y, step, gloss)
+    step >>= 1
+    k3 = ramp & 24
+    tab4 = hydro
+    glint = tab4[k3 + 7]
+    water_span(a, left, y, step, glint)
+  link done
+    return
+
+fn pressure_barrel(a: write u32[4194304])
+    y: i64 = 92
+  link muzzle
+    x: i64 = 180 - y
+    x >>= 2
+    x += 137
+    w: u64 = y
+    w -= 92
+    w >>= 2
+    w += 14
+    if y >= 102 -> barrel
+    hydrotube(a, x, y, w, 8)
+    -> step
+  link barrel
+    if y >= 107 -> body
+    hydrotube(a, x, y, w, 0)
+    -> step
+  link body
+    x -= 5
+    w += 10
+    hydrotube(a, x, y, w, 16)
+    x += 6
+    water_span(a, x, y, 6, 794417)
+    x += 1
+    water_span(a, x, y, 3, 3880698)
+  link step
+    y += 1
+    if y < 150 -> muzzle
+    y = 114
+  link hose
+    hx: i64 = y - 114
+    hx *= 3
+    hx >>= 2
+    hx = 151 - hx
+    ramp = 8
+    ridges: i64 = y & 3
+    if ridges != 0 -> rib
+    ramp = 0
+  link rib
+    hydrotube(a, hx, y, 14, ramp)
+    y += 1
+    if y < 166 -> hose
+    return
+
+fn pressure_tank(a: write u32[4194304])
+    y: i64 = 104
+  link tank
+    t: i64 = y - 104
+    r: i64 = t
+    if t < 7 -> cap
+    r = 7
+    if t < 10 -> cap
+    r = t - 10
+    r <<= 1
+    if r < 14 -> shell
+    r = t >> 3
+    r += 13
+  link shell
+    paint = 24
+    if t < 17 -> band
+    if t >= 47 -> band
+    if t == 29 -> band
+    -> draw
+  link cap
+    paint = 8
+    -> draw
+  link band
+    paint = 0
+  link draw
+    tx: i64 = 183 - r
+    shift: i64 = t >> 1
+    tx += shift
+    width: u64 = r
+    width *= 2
+    width += 12
+    hydrotube(a, tx, y, width, paint)
+    if paint != 24 -> next
+    check: i64 = y & 3
+    if check != 0 -> next
+    tx += 21
+    water_span(a, tx, y, 8, 15662591)
+  link next
+    y += 1
+    if y < 168 -> tank
+    return
+
+fn pressure_pump(a: write u32[4194304])
+    y: i64 = 128
+  link body
+    radius: i64 = y - 128
+    if radius < 9 -> side
+    radius >>= 2
+    radius += 7
+  link side
+    x: i64 = 146 - radius
+    w: u64 = radius
+    w <<= 1
+    w += 28
+    hydrotube(a, x, y, w, 0)
+    if y < 131 -> next
+    x += 2
+    w -= 4
+    hydrotube(a, x, y, w, 8)
+    if y < 141 -> next
+    strip: i64 = y & 3
+    if strip != 0 -> next
+    water_span(a, x, y, w, 9459742)
+  link next
+    y += 1
+    if y < 168 -> body
+    y = 137
+  link dial
+    dy: i64 = y - 148
+    dy *= dy
+    size: i64 = 128 - dy
+    size >>= 4
+    size += 3
+    x2: i64 = 160 - size
+    ww: u64 = size
+    ww *= 2
+    hydrotube(a, x2, y, ww, 0)
+    x2 += 2
+    ww -= 4
+    water_span(a, x2, y, ww, 15989468)
+    if y != 148 -> skip
+    water_span(a, 152, 148, 2, 13572878)
+    water_span(a, 166, 148, 2, 161174)
+  link skip
+    y += 1
+    if y < 160 -> dial
+    return
+
+# The expanding jet is drawn from the nozzle toward the vanishing point.
+fn stream(a: write u32[4194304])
+    firing = a[65544]
+    if firing == 0 -> done
+    t = a[65552]
+    i = 0
+  link spray
+    seed = i * 1664525
+    seed += t
+    seed *= 747796405
+    seed >>= 14
+    off = seed & 31
+    x: i64 = off
+    x += 144
+    v = seed >> 6
+    v &= 15
+    y: i64 = v
+    y += 76
+    water_span(a, x, y, 2, 11729663)
+    i += 1
+    if i < 38 -> spray
+    y = 82
+  link jet
+    width: i64 = y - 80
+    width >>= 1
+    x = 160 - width
+    w: u64 = width
+    w <<= 1
+    water_span(a, x, y, w, 1814527)
+    x += 1
+    half = w >> 1
+    water_span(a, x, y, half, 15990783)
+    y += 1
+    if y <= 97 -> jet
+  link done
+    return
+
+fn manometer(a: write u32[4194304])
+    pressure = a[65582]
+    pressure *= 22
+    angle = 3160 - pressure
+    dx: i64 = cos8192(angle)
+    dy: i64 = sin8192(angle)
+    i: i64 = 0
+  link needle
+    u: i64 = i * dx
+    u >>= 16
+    u += 159
+    v: i64 = i * dy
+    v >>= 16
+    v = 150 - v
+    water_span(a, u, v, 2, 13636635)
+    i += 1
+    if i < 10 -> needle
+    water_span(a, 158, 149, 4, 2304823)
+    water_span(a, 158, 150, 4, 2304823)
+    water_span(a, 159, 149, 1, 15987699)
+    water_span(a, 141, 135, 4, 6774054)
+    water_span(a, 175, 135, 4, 6774054)
+    water_span(a, 142, 135, 2, 16772204)
+    water_span(a, 176, 135, 2, 16772204)
+    return
+
+fn super_soaker(a: write u32[4194304], x: i64, y: i64)
+    a[66200] = x
+    a[66201] = y
+    pressure_barrel(a)
+    pressure_tank(a)
+    pressure_pump(a)
+    manometer(a)
+    stream(a)
+    return

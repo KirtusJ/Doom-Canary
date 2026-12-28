@@ -1,0 +1,243 @@
+# MIDI playback. The asset directory holds the WAD's merged note events
+# at 140 Hz. Each game tic covers four groups, exactly 315 samples total.
+# A slot contains key, phase step, phase, velocity, timbre, age, release.
+fn music_start(a: write u32[4194304], d: read u8[67108864])
+    i = 0
+  link clear
+    a[i + 801000] = 0
+    i += 1
+    if i < 192 -> clear
+    song = a[66312]
+    song += 1100
+    ptr = asset(d, song)
+    ptr >>= 2
+    a[66411] = ptr
+    a[66412] = 0
+    a[66313] = 0
+    return
+
+fn instrument(program, channel, note) -> u64
+    if channel == 9 -> drum
+    if program < 8 -> piano
+    if program < 16 -> bell
+    if program < 24 -> reed
+    if program < 32 -> guitar
+    if program < 40 -> bass
+    if program < 56 -> reed
+    if program < 64 -> horn
+    if program < 80 -> piano
+    if program < 88 -> guitar
+    return 6
+  link drum
+    if note < 37 -> bass
+    return 7
+  link piano
+    return 1
+  link bell
+    return 5
+  link reed
+    return 3
+  link guitar
+    return 4
+  link bass
+    return 0
+  link horn
+    return 2
+
+fn voice_slot(a: read u32[4194304], key) -> u64
+    chosen = 801000
+    oldest = 0
+    p = 801000
+  link find
+    id = a[p]
+    if id == key -> found
+    if id == 0 -> empty
+    age = a[p + 5]
+    if age <= oldest -> next
+    chosen = p
+    oldest = age
+    -> next
+  link empty
+    chosen = p
+    oldest = 4294967295
+  link next
+    p += 8
+    if p < 801192 -> find
+    return chosen
+  link found
+    return p
+
+fn midi_event(a: write u32[4194304], d: read u8[67108864], event)
+    key = event & 65535
+    key += 1
+    p = voice_slot(a, key)
+    p &= 4194296
+    amp = event >> 16
+    amp &= 127
+    if amp != 0 -> attack
+    current = a[p]
+    if current != key -> done
+    a[p + 6] = 1
+  link done
+    return
+  link attack
+    a[p] = key
+    a[p + 2] = 0
+    a[p + 3] = amp
+    a[p + 5] = 0
+    a[p + 6] = 0
+    chan = event & 15
+    note = event >> 8
+    note &= 127
+    patch = event >> 24
+    wave = instrument(patch, chan, note)
+    a[p + 4] = wave
+    pitch = note + 1200
+    step = asset(d, pitch)
+    if chan != 9 -> pitched
+    if note >= 37 -> noise
+    step = 124000
+    -> pitched
+  link noise
+    step = 2157593
+  link pitched
+    a[p + 1] = step
+    return
+
+
+fn midi_clock(a: write u32[4194304], d: read u8[67108864])
+    tickno = a[66412]
+    pos = a[66411]
+    limit = 0
+  link read
+    if limit >= 128 -> done
+    limit += 1
+    when = asset(d, pos)
+    if when > tickno -> done
+    pos += 1
+    data = asset(d, pos)
+    pos += 1
+    if data == 4294967295 -> rewind
+    midi_event(a, d, data)
+    -> read
+  link rewind
+    music_start(a, d)
+    return
+  link done
+    a[66411] = pos
+    tickno += 1
+    a[66412] = tickno
+    return
+
+fn mix_voice(a: write u32[4194304], d: read u8[67108864], p, begin, end)
+    p &= 4194296
+    key = a[p]
+    if key == 0 -> done
+    amp = a[p + 3]
+    age = a[p + 5]
+    age += 1
+    a[p + 5] = age
+    drum = key & 15
+    if drum != 10 -> melodic
+    if age > 22 -> quiet
+    if amp < 3 -> quiet
+    amp *= 7
+    amp >>= 3
+    a[p + 3] = amp
+    amp *= 2
+    -> generate
+  link melodic
+    release = a[p + 6]
+    if release == 0 -> decay
+    if amp < 4 -> quiet
+    amp *= 3
+    amp >>= 2
+    a[p + 3] = amp
+    -> generate
+  link decay
+    if age < 20 -> generate
+    if amp < 20 -> generate
+    mask = age & 3
+    if mask != 0 -> generate
+    amp -= 1
+    a[p + 3] = amp
+  link generate
+    step = a[p + 1]
+    phase = a[p + 2]
+    tableid = a[p + 4]
+    tableid <<= 8
+    tableid += 6000
+    if end > 315 -> done
+  link loop
+    if begin >= end -> save
+    phase += step
+    j = phase >> 16
+    j &= 255
+    j += tableid
+    j &= 65535
+    sample: i64 = d[j]
+    sample -= 128
+    vol: i64 = amp
+    sample *= vol
+    prev: i32 = a[begin + 800000]
+    acc: i64 = prev
+    acc += sample
+    a[begin + 800000] = acc
+    begin += 1
+    -> loop
+  link save
+    a[p + 2] = phase
+    return
+  link quiet
+    a[p] = 0
+  link done
+    return
+
+fn mix_notes(a: write u32[4194304], d: read u8[67108864], first, last)
+    midi_clock(a, d)
+    p = 801000
+  link voices
+    mix_voice(a, d, p, first, last)
+    p += 8
+    if p < 801192 -> voices
+    return
+
+fn mix_output(a: write u32[4194304])
+    pcm: u8[] = a + 0
+    i = 0
+  link sample
+    channel: i64 = pcm[i + 256000]
+    channel -= 128
+    channel *= 3
+    channel >>= 2
+    mixed: i32 = a[i + 800000]
+    note: i64 = mixed
+    note >>= 10
+    channel += note
+    channel += 128
+    if channel >= 0 -> ceiling
+    channel = 0
+  link ceiling
+    if channel <= 255 -> store
+    channel = 255
+  link store
+    pcm[i + 256000] = channel
+    a[i + 800000] = 0
+    i += 1
+    if i < 315 -> sample
+    return
+
+fn music(a: write u32[4194304], d: read u8[67108864])
+    mute = a[66310]
+    if mute != 0 -> done
+    change = a[66313]
+    if change == 0 -> normal
+    music_start(a, d)
+  link normal
+    mix_notes(a, d, 0, 79)
+    mix_notes(a, d, 79, 158)
+    mix_notes(a, d, 158, 236)
+    mix_notes(a, d, 236, 315)
+    mix_output(a)
+  link done
+    return

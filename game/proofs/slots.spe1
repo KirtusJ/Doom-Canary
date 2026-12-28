@@ -1,0 +1,12 @@
+SPE1
+SPO1 Z base i field
+ge 1187 base -
+ge base 127 + i -
+ge 15 field -
+goal ge 327679 294912 i 16 * + field + -
+at 0 0 0
+scale 1
+term 11728
+term 16 0
+term 16 1
+term 1 2

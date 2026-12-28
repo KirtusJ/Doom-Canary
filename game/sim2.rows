@@ -1,0 +1,734 @@
+# Inventory. Slots are contiguous so one bounded operation can account for
+# every ammunition class and still reject an already-full pickup.
+fn sim_grant(a: write u32[4194304], index, amount, capacity) -> u64
+    index &= 4194303
+    count = a[index]
+    if count >= capacity -> full
+    count += amount
+    if count < capacity -> keep
+    count = capacity
+  link keep
+    a[index] = count
+    return 1
+  link full
+    return 0
+
+fn sim_ammo(a: write u32[4194304], slot, amount) -> u64
+    if slot >= 4 -> none
+    capacity = 200
+    if slot == 0 -> amount
+    capacity = 50
+    if slot < 3 -> amount
+    capacity = 300
+  link amount
+    pack = a[65574]
+    if pack == 0 -> skill
+    capacity *= 2
+  link skill
+    d = a[67004]
+    if d == 1 -> double
+    if d != 5 -> add
+  link double
+    amount *= 2
+  link add
+    slot += 65554
+    got = sim_grant(a, slot, amount, capacity)
+    return got
+  link none
+    return 0
+
+fn sim_weapon(a: write u32[4194304], w) -> u64
+    bit = 1
+    bit <<= w
+    owned = a[65553]
+    has = bit & owned
+    owned |= bit
+    a[65553] = owned
+    if has != 0 -> ammo
+    a[65542] = w
+  link ammo
+    bonus = 0
+    if w == 3 -> shells
+    if w == 10 -> shells
+    if w == 4 -> bullets
+    if w == 5 -> rockets
+    if w == 6 -> cells
+    if w == 7 -> cells
+    -> done
+  link shells
+    bonus = sim_ammo(a, 1, 8)
+    -> done
+  link bullets
+    bonus = sim_ammo(a, 0, 20)
+    -> done
+  link rockets
+    bonus = sim_ammo(a, 2, 2)
+    -> done
+  link cells
+    bonus = sim_ammo(a, 3, 40)
+  link done
+    if has == 0 -> new
+    return bonus
+  link new
+    return 1
+
+fn sim_collect(a: write u32[4194304], t) -> u64
+    if t == 5 -> blue
+    if t == 40 -> blue
+    if t == 6 -> yellow
+    if t == 39 -> yellow
+    if t == 13 -> red
+    if t == 38 -> red
+    if t == 8 -> backpack
+    if t == 83 -> mega
+    if t == 2018 -> green
+    if t == 2019 -> heavy
+    if t == 2022 -> invul
+    if t == 2023 -> rage
+    if t == 2024 -> invis
+    if t == 2025 -> suit
+    if t == 2026 -> map
+    if t == 2045 -> goggles
+    if t != 17 -> skip17
+    got = sim_ammo(a, 3, 100)
+    return got
+  link skip17
+    if t != 82 -> skip82
+    got = sim_weapon(a, 10)
+    return got
+  link skip82
+    if t != 2001 -> skip2001
+    got = sim_weapon(a, 3)
+    return got
+  link skip2001
+    if t != 2002 -> skip2002
+    got = sim_weapon(a, 4)
+    return got
+  link skip2002
+    if t != 2003 -> skip2003
+    got = sim_weapon(a, 5)
+    return got
+  link skip2003
+    if t != 2004 -> skip2004
+    got = sim_weapon(a, 6)
+    return got
+  link skip2004
+    if t != 2005 -> skip2005
+    got = sim_weapon(a, 8)
+    return got
+  link skip2005
+    if t != 2006 -> skip2006
+    got = sim_weapon(a, 7)
+    return got
+  link skip2006
+    if t != 2007 -> skip2007
+    got = sim_ammo(a, 0, 10)
+    return got
+  link skip2007
+    if t != 2008 -> skip2008
+    got = sim_ammo(a, 1, 4)
+    return got
+  link skip2008
+    if t != 2010 -> skip2010
+    got = sim_ammo(a, 2, 1)
+    return got
+  link skip2010
+    if t != 2011 -> skip2011
+    got = sim_grant(a, 65540, 10, 100)
+    return got
+  link skip2011
+    if t != 2012 -> skip2012
+    got = sim_grant(a, 65540, 25, 100)
+    return got
+  link skip2012
+    if t != 2013 -> skip2013
+    got = sim_grant(a, 65540, 100, 200)
+    return got
+  link skip2013
+    if t != 2014 -> skip2014
+    got = sim_grant(a, 65540, 1, 200)
+    return got
+  link skip2014
+    if t != 2015 -> skip2015
+    got = sim_grant(a, 65541, 1, 200)
+    return got
+  link skip2015
+    if t != 2046 -> skip2046
+    got = sim_ammo(a, 2, 5)
+    return got
+  link skip2046
+    if t != 2047 -> skip2047
+    got = sim_ammo(a, 3, 20)
+    return got
+  link skip2047
+    if t != 2048 -> skip2048
+    got = sim_ammo(a, 0, 50)
+    return got
+  link skip2048
+    if t != 2049 -> skip2049
+    got = sim_ammo(a, 1, 20)
+    return got
+  link skip2049
+    return 0
+  link backpack
+    a[65574] = 1
+    bullets = sim_ammo(a, 0, 10)
+    shells = sim_ammo(a, 1, 4)
+    rockets = sim_ammo(a, 2, 1)
+    cells = sim_ammo(a, 3, 20)
+    return 1
+  link blue
+    key = 1
+    -> unlock
+  link yellow
+    key = 2
+    -> unlock
+  link red
+    key = 4
+  link unlock
+    keys = a[65547]
+    keys |= key
+    a[65547] = keys
+    return 1
+  link green
+    armor = a[65541]
+    if armor >= 100 -> no
+    a[65541] = 100
+    a[65578] = 1
+    return 1
+  link heavy
+    armor = a[65541]
+    if armor >= 200 -> no
+    -> bluearmor
+  link mega
+    a[65540] = 200
+  link bluearmor
+    a[65541] = 200
+    a[65578] = 2
+    return 1
+  link invul
+    a[65570] = 1050
+    return 1
+  link rage
+    a[65575] = 1
+    a[65542] = 1
+    boost = sim_grant(a, 65540, 100, 100)
+    return 1
+  link invis
+    a[65571] = 2100
+    return 1
+  link suit
+    a[65572] = 2100
+    return 1
+  link map
+    a[65579] = 1
+    return 1
+  link goggles
+    a[65573] = 4200
+    return 1
+  link no
+    return 0
+
+fn sim_pickup(a: write u32[4194304], p)
+    p &= 4194288
+    x: i32 = a[p]
+    y: i32 = a[p + 1]
+    px: i32 = a[65536]
+    py: i32 = a[65537]
+    x -= px
+    y -= py
+    if x >= 36 -> done
+    if x <= -36 -> done
+    if y >= 36 -> done
+    if y <= -36 -> done
+    sec = a[p + 5]
+    sec &= 4095
+    sec <<= 3
+    f: i32 = a[sec + 262144]
+    z: i32 = a[65561]
+    f -= z
+    if f > 56 -> done
+    if f < -8 -> done
+    kind = a[p + 3]
+    taken = sim_collect(a, kind)
+    if taken == 0 -> done
+    p &= 4194288
+    a[p + 7] = 5
+    a[65546] = 6
+    a[65548] = 11
+    num = a[65550]
+    num += 1
+    a[65550] = num
+    remaining = a[65559]
+    if remaining != 0 -> done
+    sim_message(a, 5)
+  link done
+    return
+
+# Count ten rising edges, one per press. Repeated input after
+# an error may itself be the start of the next attempt.
+fn sim_secret(a: write u32[4194304], edge)
+    edge &= 207
+    if edge == 0 -> done
+    have = a[65553]
+    have &= 512
+    if have != 0 -> done
+    stage = a[65560]
+    if stage >= 10 -> done
+    if stage < 2 -> up
+    if stage < 4 -> down
+    if stage == 8 -> pump
+    if stage == 9 -> blast
+    odd = stage & 1
+    want = 4 if odd == 0 else 8
+    -> check
+  link up
+    want = 1
+    -> check
+  link down
+    want = 2
+    -> check
+  link pump
+    want = 128
+    -> check
+  link blast
+    want = 64
+  link check
+    if edge == want -> advance
+    restart = 1 if edge == 1 else 0
+    if stage != 2 -> reset
+    if edge != 1 -> reset
+    restart = 2
+  link reset
+    a[65560] = restart
+    return
+  link advance
+    stage += 1
+    a[65560] = stage
+    if stage != 10 -> done
+    owned = a[65553]
+    owned |= 512
+    a[65553] = owned
+    a[65542] = 9
+    a[65582] = 100
+    a[65569] = 0
+    a[65546] = 14
+    sim_message(a, 1)
+    a[65559] = 140
+  link done
+    return
+
+fn sim_select(a: write u32[4194304], edge)
+    edge >>= 9
+    edge &= 511
+    if edge == 0 -> done
+    w = first edge
+    w += 1
+    old = a[65542]
+    owned = a[65553]
+    if w != 3 -> check
+    double = owned & 1024
+    if double == 0 -> check
+    if old != 10 -> toggle
+    single = owned & 8
+    if single != 0 -> check
+  link toggle
+    w = 10
+  link check
+    bit = 1
+    bit <<= w
+    bit &= owned
+    if bit == 0 -> done
+    a[65542] = w
+  link done
+    return
+
+fn sim_damage(a: write u32[4194304], amount)
+    protected = a[65570]
+    if protected != 0 -> done
+    hp = a[65540]
+    if hp == 0 -> done
+    d = a[67004]
+    if d != 1 -> block
+    amount >>= 1
+  link block
+    armor = a[65541]
+    grade = a[65578]
+    div = 2 if grade == 2 else 3
+    div |= 2
+    save = amount / div
+    if save <= armor -> apply
+    save = armor
+  link apply
+    armor -= save
+    a[65541] = armor
+    amount -= save
+    if amount == 0 -> done
+    a[65545] = 8
+    a[65548] = 10
+    if hp <= amount -> die
+    hp -= amount
+    a[65540] = hp
+    return
+  link die
+    a[65540] = 0
+    a[65548] = 12
+  link done
+    return
+
+
+# The canonical quick approximation used for chase distances.
+fn sim_dist(dx: i64, dy: i64) -> u64
+    if dx >= 0 -> north
+    dx = 0 - dx
+  link north
+    if dy >= 0 -> major
+    dy = 0 - dy
+  link major
+    if dx >= dy -> east
+    dx >>= 1
+    dy += dx
+    return dy
+  link east
+    dy >>= 1
+    dx += dy
+    return dx
+
+fn sim_range(a: read u32[4194304], p, x: i64, y: i64) -> u64
+    p &= 4194288
+    tx: i32 = a[p]
+    ty: i32 = a[p + 1]
+    dx: i64 = tx
+    dy: i64 = ty
+    dx -= x
+    dy -= y
+    r = sim_dist(dx, dy)
+    return r
+
+fn sim_sight(a: read u32[4194304], p) -> u64
+    p &= 4194288
+    tx: i32 = a[p]
+    ty: i32 = a[p + 1]
+    x: i64 = tx
+    y: i64 = ty
+    sec = a[p + 5]
+    sec &= 4095
+    sec <<= 3
+    floor: i32 = a[sec + 262144]
+    z: i64 = floor
+    z += 32
+    v = sim_visible(a, x, y, z)
+    return v
+
+# Aim by projection onto the view axis. A cylinder is a candidate only
+# when it covers the centre ray and is closer than the last clear hit.
+fn sim_project(a: read u32[4194304], p, c: i64, s: i64, margin) -> u64
+    p &= 4194288
+    tx: i32 = a[p]
+    ty: i32 = a[p + 1]
+    px: i32 = a[65536]
+    py: i32 = a[65537]
+    tx -= px
+    ty -= py
+    dx: i64 = tx
+    dy: i64 = ty
+    along: i64 = dx * c
+    b: i64 = dy * s
+    along += b
+    if along <= 0 -> no
+    along >>= 16
+    dx *= s
+    dy *= c
+    dx -= dy
+    dx >>= 16
+    if dx >= 0 -> width
+    dx = 0 - dx
+  link width
+    kind = a[p + 3]
+    width: i64 = 20
+    if kind == 7 -> spider
+    if kind == 16 -> big
+    if kind == 67 -> big
+    if kind == 68 -> big
+    if kind == 3002 -> mid
+    if kind == 58 -> mid
+    if kind == 3005 -> mid
+    -> compare
+  link spider
+    width = 100
+    -> compare
+  link big
+    width = 48
+    -> compare
+  link mid
+    width = 30
+  link compare
+    width += margin
+    if dx > width -> no
+    return along
+  link no
+    return 0
+
+fn sim_aim(a: read u32[4194304], angle, limit, margin) -> u64
+    room: local u64[3]
+    co: i64 = cos8192(angle)
+    si: i64 = sin8192(angle)
+    room[0] = co
+    room[1] = si
+    room[2] = margin
+    p = 294912
+    result = 0
+  link loop
+    n = a[65580]
+    n <<= 4
+    n += 294912
+    if p >= n -> done
+    if p >= 327680 -> done
+    hp = a[p + 6]
+    if hp == 0 -> more
+    c: i64 = room[0]
+    s: i64 = room[1]
+    w = room[2]
+    dist = sim_project(a, p, c, s, w)
+    if dist == 0 -> more
+    if dist >= limit -> more
+    visible = sim_sight(a, p)
+    if visible == 0 -> more
+    result = p
+    limit = dist
+  link more
+    p += 16
+    -> loop
+  link done
+    return result
+
+# Ring of transient things follows the authored things. Reuse expired
+# slots first. The original map count is retained at 65580.
+fn sim_slot(a: write u32[4194304], kind) -> u64
+    i = a[65580]
+    n = a[67002]
+    end = i + 128
+    if kind >= 5101 -> scan
+    # Keep the last 32 slots available for attacks even in a room full of drops.
+    end = i + 96
+  link scan
+    if i >= 2048 -> none
+    if i >= end -> none
+    p = i << 4
+    p += 294912
+    if i >= n -> grow
+    state = a[p + 7]
+    if state == 5 -> use
+    i += 1
+    -> scan
+  link grow
+    i += 1
+    a[67002] = i
+  link use
+    a[p + 3] = kind
+    a[p + 4] = 0
+    a[p + 6] = 0
+    a[p + 7] = 0
+    a[p + 8] = 6
+    a[p + 9] = 0
+    a[p + 10] = 0
+    a[p + 11] = 0
+    a[p + 12] = 0
+    a[p + 13] = 0
+    a[p + 14] = 0
+    a[p + 15] = 0
+    return p
+  link none
+    return 0
+
+fn sim_effect(a: write u32[4194304], p, kind)
+    q = sim_slot(a, kind)
+    if q == 0 -> done
+    q &= 4194288
+    p &= 4194288
+    x = a[p]
+    y = a[p + 1]
+    sec = a[p + 5]
+    a[q] = x
+    a[q + 1] = y
+    a[q + 2] = 0
+    a[q + 5] = sec
+    a[q + 15] = 32
+  link done
+    return
+
+fn sim_drop(a: write u32[4194304], p, t)
+    if t == 9 -> shotgun
+    if t == 65 -> gun
+    if t == 3004 -> clip
+    if t == 84 -> clip
+    return
+  link shotgun
+    kind = 2001
+    -> spawn
+  link gun
+    kind = 2002
+    -> spawn
+  link clip
+    kind = 2007
+  link spawn
+    q = sim_slot(a, kind)
+    if q == 0 -> done
+    q &= 4194288
+    p &= 4194288
+    x = a[p]
+    y = a[p + 1]
+    sec = a[p + 5]
+    a[q] = x
+    a[q + 1] = y
+    a[q + 2] = 0
+    a[q + 5] = sec
+    a[q + 8] = 0
+  link done
+    return
+
+# Boss maps with no conventional exit need the final living actor of a
+# particular kind to die. A single kill must never unlock the whole map.
+fn sim_last(a: read u32[4194304], kind) -> u64
+    i = 0
+    n = a[65580]
+  link scan
+    if i >= n -> last
+    if i >= 2048 -> last
+    p = i << 4
+    t = a[p + 294915]
+    if t != kind -> more
+    hp = a[p + 294918]
+    if hp != 0 -> alive
+  link more
+    i += 1
+    -> scan
+  link alive
+    return 0
+  link last
+    return 1
+
+fn sim_boss(a: write u32[4194304], kind)
+    map = a[67003]
+    tag = 666
+    if kind == 72 -> open
+    if map == 7 -> episode1
+    if map == 16 -> episode2
+    if map == 25 -> episode3
+    if map == 32 -> episode4
+    if map == 34 -> finale
+    if map == 42 -> arena
+    return
+  link episode1
+    if kind == 3003 -> lower
+    return
+  link episode2
+    if kind == 16 -> victory
+    return
+  link episode3
+    if kind == 7 -> victory
+    return
+  link episode4
+    if kind == 16 -> open
+    return
+  link finale
+    if kind == 7 -> lower
+    return
+  link arena
+    if kind == 67 -> lower
+    if kind != 68 -> done
+    tag = 667
+    action = 5
+    -> check
+  link open
+    action = 2
+    -> check
+  link lower
+    action = 4
+  link check
+    last = sim_last(a, kind)
+    if last == 0 -> done
+    i = 0
+  link loop
+    n = a[67001]
+    if i >= n -> done
+    if i >= 4096 -> done
+    s = i << 3
+    label = a[s + 262150]
+    if label != tag -> more
+    sim_start(a, i, action, 109)
+  link more
+    i += 1
+    -> loop
+  link victory
+    final = sim_last(a, kind)
+    if final == 0 -> done
+    a[65551] = 1
+  link done
+    return
+
+fn sim_hurt(a: write u32[4194304], p, amount)
+    if p == 0 -> done
+    p &= 4194288
+    hp = a[p + 6]
+    if hp == 0 -> done
+    t = a[p + 3]
+    if hp <= amount -> kill
+    hp -= amount
+    a[p + 6] = hp
+    if t == 2035 -> done
+    a[p + 7] = 3
+    a[p + 8] = 4
+    a[p + 10] = 1
+    return
+  link kill
+    a[p + 6] = 0
+    a[p + 7] = 4
+    a[p + 8] = 20
+    if t == 2035 -> barrel
+    count = a[65549]
+    count += 1
+    a[65549] = count
+    if t == 88 -> victory
+    sim_boss(a, t)
+    sim_drop(a, p, t)
+    return
+  link barrel
+    # Arm the barrel for a later tic, avoiding recursive chain reactions.
+    a[p + 8] = 4
+    return
+  link victory
+    a[65551] = 1
+  link done
+    return
+
+fn sim_blast(a: write u32[4194304], p, radius, self)
+    p &= 4194288
+    tx: i32 = a[p]
+    ty: i32 = a[p + 1]
+    x: i64 = tx
+    y: i64 = ty
+    if self == 0 -> monsters
+    dist = sim_range(a, 65536, x, y)
+    if dist >= radius -> monsters
+    damage = radius - dist
+    sim_damage(a, damage)
+  link monsters
+    q = 294912
+  link loop
+    n = a[65580]
+    n <<= 4
+    n += 294912
+    if q >= n -> done
+    if q >= 327680 -> done
+    hp = a[q + 6]
+    if hp == 0 -> more
+    d = sim_range(a, q, x, y)
+    if d >= radius -> more
+    hit = radius - d
+    sim_hurt(a, q, hit)
+  link more
+    q += 16
+    -> loop
+  link done
+    return

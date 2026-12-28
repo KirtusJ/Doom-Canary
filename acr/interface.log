@@ -1,0 +1,19 @@
+PASS title
+PASS options
+PASS music toggled
+PASS E4M2 UV via menus
+PASS automap
+PASS automap close
+PASS secret active
+PASS intermission
+PASS next map carries armor grade and water blaster
+PASS index 2 to 8
+PASS index 8 to 3
+PASS index 17 to 14
+PASS index 26 to 24
+PASS index 35 to 30
+PASS index 50 to 66
+PASS index 66 to 67
+PASS index 67 to 51
+PASS death and restart
+movie 1524 d4cc928b2655a09ed378c69457f29bb6b8ad15a4395367cf7d94f088907c0217 [6, 4]

@@ -1,0 +1,201 @@
+fn texel(d: read u8[67108864], p) -> u64
+    p &= 67108863
+    v = d[p]
+    return v
+# Indexed surfaces use the original PLAYPAL and COLORMAP. A second
+# per-pixel buffer holds depth, shared by planes, portals and sprites.
+fn lit_pixel(a: write u32[4194304], d: read u8[67108864], index, color, depth, light)
+    if index >= 53760 -> done
+    old = a[index + 700000]
+    if old < depth -> done
+    fade = depth >> 15
+    if depth != 33554430 -> ordinary
+    fade = 0
+  link ordinary
+    if fade <= 15 -> lightok
+    fade = 15
+  link lightok
+    shade = 255
+    light &= 255
+    shade -= light
+    shade >>= 4
+    shade += fade
+    shade <<= 8
+    color &= 255
+    shade += color
+    shade &= 8191
+    shade += 60000
+    rgb = asset(d, shade)
+    a[index] = rgb
+    a[index + 700000] = depth
+  link done
+    return
+
+fn plane_texel(a: read u32[4194304], d: read u8[67108864], flat, z: i64) -> u64
+    vx: i32 = a[66011]
+    vy: i32 = a[66012]
+    x: i64 = vx
+    y: i64 = vy
+    x *= z
+    y *= z
+    x >>= 24
+    y >>= 24
+    px = a[66000]
+    py = a[66001]
+    x += px
+    y += py
+    y = 0 - y
+    x &= 63
+    y &= 63
+    y <<= 6
+    uv: u64 = x
+    v: u64 = y
+    uv += v
+    uv += flat
+    uv += 16
+    uv &= 67108863
+    c = d[uv]
+    return c
+
+fn sky_pixel(a: write u32[4194304], d: read u8[67108864], y)
+    col = a[66010]
+    angle = a[65538]
+    angle >>= 3
+    angle = 128 - angle
+    delta = col * 4
+    five = 5
+    delta /= five
+    angle += delta
+    angle &= 255
+    p = a[67006]
+    row = y * 3
+    row >>= 2
+    row <<= 8
+    p += row
+    p += angle
+    p += 16
+    p &= 67108863
+    c = texel(d, p)
+    index = y * 320
+    index += col
+    lit_pixel(a, d, index, c, 33554430, 255)
+    return
+
+fn plane(a: write u32[4194304], d: read u8[67108864], row, end, flat, h: i64)
+    a[66033] = h
+    a[66034] = flat
+    if end > 168 -> done
+  link next
+    if row >= end -> done
+    f = a[66034]
+    if f == 0 -> sky
+    dz: i64 = coord(a, 66033)
+    den: i64 = row
+    den *= 2
+    den -= 167
+    dz *= 81920
+    z: i64 = signed_div(dz, den)
+    if z <= 0 -> step
+    surface = a[66034]
+    c = plane_texel(a, d, surface, z)
+    col = a[66010]
+    index = row * 320
+    index += col
+    light = a[66026]
+    lit_pixel(a, d, index, c, z, light)
+    -> step
+  link sky
+    sky_pixel(a, d, row)
+  link step
+    row += 1
+    -> next
+  link done
+    return
+
+# Project a map height into the still-open vertical interval.
+fn project_z(a: read u32[4194304], world: i64) -> u64
+    eye: i64 = coord(a, 66002)
+    eye -= world
+    eye *= 40960
+    dep: i64 = a[66018]
+    y: i64 = signed_div(eye, dep)
+    y += 84
+    top: i64 = a[66015]
+    low: i64 = a[66016]
+    if y >= top -> check
+    y = top
+  link check
+    if y <= low -> done
+    y = low
+  link done
+    return y
+
+fn wall_pixel(a: write u32[4194304], d: read u8[67108864], y)
+    base = a[66030]
+    width = a[66031]
+    height = a[66032]
+    u = a[66035]
+    offset: i32 = a[66036]
+    top: i64 = offset
+    row: i64 = y
+    row *= 2
+    row -= 167
+    dep: i64 = a[66018]
+    row *= dep
+    # 1/81920 in Q32, within one texel through the visible range.
+    row *= 52429
+    row >>= 32
+    row += top
+    row += 8388608
+    v: u64 = row
+    if height == 0 -> done
+    v %= height
+    v *= width
+    v += u
+    v += base
+    v += 16
+    v &= 67108863
+    color = texel(d, v)
+    if color == 255 -> done
+    col = a[66010]
+    index = y * 320
+    index += col
+    light = a[66026]
+    depth = a[66018]
+    lit_pixel(a, d, index, color, depth, light)
+  link done
+    return
+
+fn wall(a: write u32[4194304], d: read u8[67108864], y, bottom, tex, anchor: i64)
+    if tex == 0 -> done
+    if bottom > 168 -> done
+    a[66030] = tex
+    tx = tex >> 2
+    if tx >= 16777215 -> done
+    q: u32[] = d + 0
+    w = q[tx]
+    h = q[tx + 1]
+    a[66031] = w
+    a[66032] = h
+    if w == 0 -> done
+    u = a[66019]
+    ox: i32 = a[66027]
+    ox64: i64 = ox
+    ox64 += 8388608
+    ux: u64 = ox64
+    u += ux
+    u %= w
+    a[66035] = u
+    oy: i32 = a[66028]
+    yo: i64 = oy
+    anchor += yo
+    eye: i64 = coord(a, 66002)
+    anchor -= eye
+    a[66036] = anchor
+  link row
+    if y >= bottom -> done
+    wall_pixel(a, d, y)
+    y += 1
+    -> row
+  link done
+    return

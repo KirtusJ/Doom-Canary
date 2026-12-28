@@ -1,0 +1,488 @@
+# Each check returns zero for a pass and a local witness code otherwise.
+# Input buffers have the same size and layout as the game.
+fn qa_key(i) -> u64
+    if i != 0 -> next0
+    return 1
+  link next0
+    if i != 1 -> next1
+    return 1
+  link next1
+    if i != 2 -> next2
+    return 2
+  link next2
+    if i != 3 -> next3
+    return 2
+  link next3
+    if i != 4 -> next4
+    return 4
+  link next4
+    if i != 5 -> next5
+    return 8
+  link next5
+    if i != 6 -> next6
+    return 4
+  link next6
+    if i != 7 -> next7
+    return 8
+  link next7
+    if i != 8 -> next8
+    return 128
+  link next8
+    if i != 9 -> next9
+    return 64
+  link next9
+    return 0
+
+fn qa_unlock(a: write u32[4194304]) -> u64
+    a[67000] = 0
+    a[67001] = 1
+    a[67002] = 0
+    a[67005] = 0
+    a[262144] = 0
+    a[262145] = 128
+    a[262149] = 0
+    game_reset(a)
+    game_tick(a, 131072)
+    game_tick(a, 0)
+    old = a[65542]
+    if old != 2 -> bad_slot
+    test = 0
+  link wrong
+    if test >= 10 -> correct
+    a[65560] = 0
+    i = 0
+  link replay
+    e = qa_key(i)
+    if test != i -> input
+    e ^= 3
+  link input
+    sim_secret(a, e)
+    weapon = a[65542]
+    if weapon == 9 -> bad_mutation
+    i += 1
+    if i < 10 -> replay
+    test += 1
+    -> wrong
+  link correct
+    game_reset(a)
+    j = 0
+  link press
+    k = qa_key(j)
+    game_tick(a, k)
+    game_tick(a, k)
+    stage = a[65560]
+    j += 1
+    if stage != j -> bad_stage
+    if j == 10 -> opened
+    game_tick(a, 0)
+    -> press
+  link opened
+    w = a[65542]
+    if w != 9 -> bad_weapon
+    value = a[65543]
+    if value != 96 -> bad_pressure
+    t = 0
+  link empty
+    game_tick(a, 64)
+    t += 1
+    if t < 60 -> empty
+    dry = a[65582]
+    if dry != 0 -> bad_empty
+    t = 0
+  link recharge
+    game_tick(a, 0)
+    t += 1
+    if t < 105 -> recharge
+    full = a[65582]
+    if full != 100 -> bad_full
+    return 0
+  link bad_slot
+    return 1
+  link bad_mutation
+    return 2
+  link bad_stage
+    return 3
+  link bad_weapon
+    return 4
+  link bad_pressure
+    return 5
+  link bad_empty
+    return 6
+  link bad_full
+    return 7
+
+# From x=0, the wall at x=32 must block a running player. Then turn
+# it into a portal and independently vary floor height and headroom.
+fn qa_collision(a: write u32[4194304]) -> u64
+    a[67000] = 1
+    a[67001] = 2
+    a[67002] = 0
+    a[67005] = 0
+    a[262144] = 0
+    a[262145] = 128
+    a[262149] = 0
+    a[262152] = 0
+    a[262153] = 128
+    a[262157] = 0
+    a[131072] = 32
+    a[131073] = 4294967168
+    a[131074] = 32
+    a[131075] = 128
+    a[131076] = 0
+    a[131077] = 65535
+    a[131078] = 1
+    a[131079] = 0
+    a[131080] = 0
+    a[131081] = 256
+    game_reset(a)
+    n = 0
+  link charge
+    game_tick(a, 257)
+    n += 1
+    if n < 100 -> charge
+    x = a[65536]
+    if x > 16 -> clipped
+    if x == 0 -> motion
+    a[65536] = 0
+    seen = sim_visible(a, 64, 0, 32)
+    if seen != 0 -> through
+    a[131077] = 1
+    a[131078] = 4
+    a[262152] = 24
+    a[262153] = 80
+    pass = sim_clear(a, 32, 0, 0, 1)
+    if pass == 0 -> threshold
+    a[262152] = 25
+    high = sim_clear(a, 32, 0, 0, 1)
+    if high != 0 -> step
+    a[262152] = 24
+    a[262153] = 79
+    short = sim_clear(a, 32, 0, 0, 1)
+    if short != 0 -> low
+    a[262153] = 128
+    open = sim_visible(a, 64, 0, 32)
+    if open == 0 -> blocked
+    a[262152] = 52
+    hidden = sim_visible(a, 64, 0, 32)
+    if hidden != 0 -> ledge
+    return 0
+  link clipped
+    return 1
+  link motion
+    return 2
+  link through
+    return 3
+  link threshold
+    return 4
+  link step
+    return 5
+  link low
+    return 6
+  link blocked
+    return 7
+  link ledge
+    return 8
+
+fn qa_progress(a: write u32[4194304], d: read u8[67108864], map) -> u64
+    unpack_level(a, d, map, 3)
+    game_reset(a)
+    n = a[65580]
+    i = 0
+    kind = 16 if map == 16 else 7
+    count = 0
+  link loop
+    if i >= n -> check
+    if i >= 2048 -> check
+    p = i << 4
+    p += 294912
+    t = a[p + 3]
+    if t != kind -> more
+    hp = a[p + 6]
+    if hp == 0 -> more
+    exit = a[65551]
+    if exit != 0 -> early
+    sim_hurt(a, p, hp)
+    count += 1
+  link more
+    i += 1
+    -> loop
+  link check
+    if count == 0 -> no_boss
+    over = a[65551]
+    if over != 1 -> softlock
+    return 0
+  link early
+    return 1
+  link no_boss
+    return 2
+  link softlock
+    return 3
+
+
+# Automatic trace used to check gameplay and feedback together. The two
+# independently released bursts should down the two oncoming guards.
+fn qa_combat(a: write u32[4194304], d: read u8[67108864]) -> u64
+    unpack_level(a, d, 0, 3)
+    game_reset(a)
+    i = 0
+  link code
+    key = qa_key(i)
+    game_tick(a, key)
+    game_tick(a, 0)
+    i += 1
+    if i < 10 -> code
+    n = 0
+  link play
+    keys = 1 if n < 124 else 0
+    if n < 90 -> action
+    if n < 94 -> turn
+    if n < 95 -> action
+    if n < 116 -> fire
+    if n < 130 -> action
+    if n < 140 -> turn
+    if n < 145 -> action
+    if n < 175 -> fire
+    -> action
+  link turn
+    keys |= 4
+    -> action
+  link fire
+    keys |= 64
+  link action
+    game_tick(a, keys)
+    n += 1
+    if n < 210 -> play
+    kills = a[65549]
+    if kills != 2 -> missed
+    weapon = a[65542]
+    if weapon != 9 -> switched
+    bullets = a[65554]
+    if bullets != 50 -> charged
+    health = a[65540]
+    if health == 0 -> died
+    z: i32 = a[65561]
+    if z != -128 -> lift
+    return 0
+  link missed
+    return 1
+  link switched
+    return 2
+  link charged
+    return 3
+  link died
+    return 4
+  link lift
+    return 5
+
+fn qa_lock(a: write u32[4194304]) -> u64
+    a[67000] = 1
+    a[67001] = 2
+    a[67002] = 0
+    a[67005] = 0
+    a[262144] = 0
+    a[262145] = 128
+    a[262149] = 0
+    a[262152] = 0
+    a[262153] = 0
+    a[262157] = 0
+    a[131072] = 32
+    a[131073] = 128
+    a[131074] = 32
+    a[131075] = 4294967168
+    a[131076] = 0
+    a[131077] = 1
+    a[131078] = 4
+    a[131079] = 26
+    a[131080] = 0
+    a[131081] = 256
+    game_reset(a)
+    game_tick(a, 128)
+    game_tick(a, 0)
+    lock = a[262153]
+    if lock != 0 -> bypass
+    key = sim_collect(a, 5)
+    if key == 0 -> missing
+    game_tick(a, 128)
+    i = 0
+  link wait
+    game_tick(a, 0)
+    i += 1
+    if i < 70 -> wait
+    up = a[262153]
+    if up != 124 -> shut
+    a[131079] = 11
+    game_tick(a, 128)
+    normal = a[65551]
+    if normal != 1 -> exit
+    game_tick(a, 0)
+    a[131079] = 51
+    game_tick(a, 128)
+    secret = a[65551]
+    if secret != 2 -> hidden
+    return 0
+  link bypass
+    return 1
+  link missing
+    return 2
+  link shut
+    return 3
+  link exit
+    return 4
+  link hidden
+    return 5
+
+# Validate every visible, authored start frame. This is a pointer check,
+# not a claim about exact on-screen appearance.
+fn qa_map(a: write u32[4194304], d: read u8[67108864], level, skill) -> u64
+    unpack_level(a, d, level, skill)
+    game_reset(a)
+    map = a[67003]
+    if map != level -> wrong
+    sec = a[65539]
+    sectors = a[67001]
+    if sec >= sectors -> outside
+    n = a[67002]
+    if n > 1187 -> capacity
+    if n == 0 -> capacity
+    p = 0
+    starts = 0
+  link scan
+    if p >= n -> check
+    if p >= 2048 -> capacity
+    j = p << 4
+    t = a[j + 294915]
+    if t != 1 -> visible
+    starts += 1
+  link visible
+    state = a[j + 294919]
+    if state == 5 -> next
+    if t > 5111 -> asset
+    idx = t << 3
+    idx += 10000
+    ptr = asset(d, idx)
+    ptr &= 2147483647
+    if ptr == 0 -> asset
+    if ptr >= 67108864 -> asset
+  link next
+    p += 1
+    -> scan
+  link check
+    if starts != 1 -> spawn
+    x = a[65536]
+    y = a[65537]
+    tic = 0
+  link movement
+    game_tick(a, 257)
+    tic += 1
+    if tic < 24 -> movement
+    xx = a[65536]
+    yy = a[65537]
+    if x != xx -> moved
+    if y == yy -> stuck
+  link moved
+    end = a[65539]
+    if end >= sectors -> outside
+    return 0
+  link wrong
+    return 1
+  link outside
+    return 2
+  link capacity
+    return 3
+  link spawn
+    return 4
+  link asset
+    return 5
+  link stuck
+    return 6
+
+
+# The WAD stores the farther line first. The unmarked wall at x=24
+# blocks USE. Removing only that wall makes the same exit reachable.
+fn qa_hidden(a: write u32[4194304]) -> u64
+    a[67000] = 2
+    a[67001] = 1
+    a[67002] = 0
+    a[67005] = 0
+    a[262144] = 0
+    a[262145] = 128
+    a[262149] = 0
+    a[131072] = 48
+    a[131073] = 128
+    a[131074] = 48
+    a[131075] = 4294967168
+    a[131076] = 0
+    a[131077] = 65535
+    a[131078] = 1
+    a[131079] = 11
+    a[131080] = 0
+    a[131081] = 256
+    a[131088] = 24
+    a[131089] = 128
+    a[131090] = 24
+    a[131091] = 4294967168
+    a[131092] = 0
+    a[131093] = 65535
+    a[131094] = 1
+    a[131095] = 0
+    a[131096] = 0
+    a[131097] = 256
+    game_reset(a)
+    game_tick(a, 128)
+    hidden = a[65551]
+    if hidden != 0 -> bypass
+    a[67000] = 1
+    game_reset(a)
+    game_tick(a, 128)
+    exposed = a[65551]
+    if exposed != 1 -> missed
+    return 0
+  link bypass
+    return 1
+  link missed
+    return 2
+
+
+# MAP28 has reciprocal teleport destinations. With a two-way crossing
+# test the player would oscillate between the pads every seven tics.
+fn qa_pad(a: write u32[4194304], d: read u8[67108864]) -> u64
+    unpack_level(a, d, 63, 3)
+    game_reset(a)
+    n = 0
+    warps = 0
+  link trace
+    cycle = 100
+    phase = n % cycle
+    keys = 257 if phase < 62 else 33
+    if phase < 56 -> use
+    if phase >= 65 -> use
+    keys |= 4
+  link use
+    pulse = 31
+    trigger = n % pulse
+    if trigger != 0 -> fire
+    keys |= 128
+  link fire
+    interval = 60
+    burst = n % interval
+    if burst < 10 -> step
+    if burst >= 45 -> step
+    keys |= 64
+  link step
+    game_tick(a, keys)
+    warped = a[65577]
+    warps += warped
+    n += 1
+    if n < 175 -> trace
+    if warps == 0 -> missing
+    if warps > 1 -> looped
+    y: i32 = a[65537]
+    if y > -800 -> stuck
+    return 0
+  link missing
+    return 1
+  link looped
+    return 2
+  link stuck
+    return 3
+

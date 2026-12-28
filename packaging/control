@@ -1,0 +1,10 @@
+Package: doom-canary
+Version: 0.1.0
+Architecture: amd64
+Section: games
+Priority: optional
+Maintainer: KirtusJ <44384643+KirtusJ@users.noreply.github.com>
+Depends: libc6 (>= 2.17), libsdl2-2.0-0 (>= 2.0.18)
+Description: First-person shooter built in Canary with Freedoom assets
+ A Linux hackathon build using Canary for gameplay and rendering.
+ Includes game data and a desktop launcher. No extra WAD files are required.

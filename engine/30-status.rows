@@ -1,0 +1,161 @@
+# Large PLAYPAL digits for status, compact yellow digits for inventory.
+fn number(a: write u32[4194304], d: read u8[67108864], n, x: i64, y: i64, font)
+    if n <= 9999 -> ok
+    n = 0
+  link ok
+    ten = 10
+    digit = n % ten
+    n /= ten
+    digit += font
+    if font != 120 -> small
+    x -= 13
+    -> draw
+  link small
+    x -= 4
+  link draw
+    blit(a, d, digit, x, y)
+    if n != 0 -> ok
+    return
+
+fn mugshot(a: write u32[4194304], d: read u8[67108864])
+    hp = a[65540]
+    if hp == 0 -> dead
+    bonus = a[65546]
+    if bonus > 8 -> grin
+    damage = a[65545]
+    if damage > 0 -> ouch
+    inv = a[65570]
+    if inv != 0 -> god
+    if hp <= 100 -> pain
+    hp = 100
+  link pain
+    step = 21
+    level = 100 - hp
+    level /= step
+    level *= 3
+    tick = a[65552]
+    tick >>= 5
+    three = 3
+    tick %= three
+    pic = 160 + level
+    pic += tick
+    -> draw
+  link dead
+    pic = 114
+    -> draw
+  link grin
+    pic = 117
+    -> draw
+  link ouch
+    pic = 116
+    -> draw
+  link god
+    pic = 118
+  link draw
+    blit(a, d, pic, 143, 168)
+    return
+
+fn arms(a: write u32[4194304], d: read u8[67108864])
+    blit(a, d, 111, 104, 168)
+    i = 2
+  link slot
+    have = a[65553]
+    have >>= i
+    have &= 1
+    id = 140 if have == 0 else 130
+    id += i
+    col = i - 2
+    three = 3
+    row = col / three
+    col %= three
+    x: i64 = col
+    x *= 12
+    x += 111
+    y: i64 = row
+    y *= 10
+    y += 172
+    blit(a, d, id, x, y)
+    i += 1
+    if i < 8 -> slot
+    key = 0
+  link next
+    keys = a[65547]
+    keys >>= key
+    keys &= 1
+    if keys == 0 -> skip
+    icon = 150 + key
+    yy: i64 = key
+    yy *= 10
+    yy += 171
+    blit(a, d, icon, 239, yy)
+  link skip
+    key += 1
+    if key < 3 -> next
+    return
+
+fn status_bar(a: write u32[4194304], d: read u8[67108864])
+    blit(a, d, 110, 0, 168)
+    arms(a, d)
+    mugshot(a, d)
+    blit(a, d, 112, 90, 171)
+    blit(a, d, 112, 221, 171)
+    health = a[65540]
+    number(a, d, health, 90, 171, 120)
+    armor = a[65541]
+    number(a, d, armor, 221, 171, 120)
+    weapon = a[65542]
+    if weapon == 1 -> inventory
+    if weapon == 8 -> inventory
+    ammo = a[65543]
+    number(a, d, ammo, 44, 171, 120)
+  link inventory
+    bullets = a[65554]
+    number(a, d, bullets, 288, 173, 130)
+    shells = a[65555]
+    number(a, d, shells, 288, 179, 130)
+    rockets = a[65556]
+    number(a, d, rockets, 288, 191, 130)
+    cells = a[65557]
+    number(a, d, cells, 288, 185, 130)
+    pack = a[65574]
+    mul = 1 if pack == 0 else 2
+    b = mul * 200
+    number(a, d, b, 314, 173, 130)
+    s = mul * 50
+    number(a, d, s, 314, 179, 130)
+    number(a, d, s, 314, 191, 130)
+    c = mul * 300
+    number(a, d, c, 314, 185, 130)
+    return
+
+# Modulate the view with a red damage flash or a gold pickup flash.
+fn flash(a: write u32[4194304])
+    dmg = a[65545]
+    bonus = a[65546]
+    if dmg > 0 -> hit
+    if bonus == 0 -> done
+    mask = 16711422
+    -> apply
+  link hit
+    mask = 16579836
+  link apply
+    i = 0
+  link loop
+    pixel = a[i]
+    if dmg > 0 -> red
+    half = pixel & 16316664
+    half >>= 3
+    pixel -= half
+    pixel += 2037763
+    -> store
+  link red
+    half = pixel & mask
+    half >>= 2
+    pixel -= half
+    pixel += 4128768
+  link store
+    a[i] = pixel
+    i += 1
+    if i < 64000 -> loop
+  link done
+    return

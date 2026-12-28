@@ -1,0 +1,17 @@
+SPE1
+SPO1 Z x y dx dy
+ge 65535 x +
+ge 65535 x -
+ge 65535 y +
+ge 65535 y -
+ge 65535 dx +
+ge 65535 dx -
+ge 65535 dy +
+ge 65535 dy -
+goal ge 8589672450 x dy * - y dx * +
+at 0 0 0 0
+scale 2
+term 1 0 7
+term 1 1 6
+term 1 2 4
+term 1 3 5

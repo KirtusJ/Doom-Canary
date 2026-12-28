@@ -1,0 +1,12 @@
+SPE1
+SPO1 Z q used
+ge 100 q -
+ge q 4 -
+eq used q 4 - -
+goal ge used 96 used - *
+at 100 96
+scale 1
+ideal 2 100
+ideal 2 -1 q *
+ideal 2 -1 used *
+term 1 0 1
