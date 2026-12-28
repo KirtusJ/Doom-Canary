@@ -5,7 +5,16 @@ engines. Debian Crispy Doom 7.0.0 provided an unmodified timedemo run.
 A separate build of the supplied Crispy Doom 7.2.0 source printed player
 zero's state after each P_Ticker during demo playback. It used Zig 0.13
 targeting x86_64-linux-gnu, SDL2, no network or mixer, and a read-only
-trace in G_Ticker. These engines were test references only.
+trace in G_Ticker. To build without the mixer, the test copy of i_sound.c included SDL
+and string headers explicitly. These engines were test references only.
+
+| Reference material | SHA-256 |
+| --- | --- |
+| Phase 1 WAD | `7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d` |
+| Phase 2 WAD | `a8772e088847032510d97ba2312406a6998f21cbab44d4ff10696faa9c0ecd4b` |
+| Debian reference executable | `96b2296a835567d31042924ab1cdaa246967400c9c18f0954b1991cc5bbc32dd` |
+| Supplied Crispy Doom ZIP | `6eb0bad2037fed0ab890097123b58d6e896e9bd23efd78c70650047ecde73e64` |
+| Instrumented test executable | `8bd81126cae418ab9ddcdd1fe8768be99a1236123e8b58b5c679edfba08c45d6` |
 
 ## Internal demonstrations
 
@@ -73,7 +82,7 @@ The separate turn probe was excluded because the vanilla short-turn
 encoding quantizes angles differently from the arrow keys.
 
 Of 2,175 observations, 878 differed in 0.1.0 and 463 differed in
-0.2.0. These cases were selected to probe specific behavior and include
+0.2.0. Ten of the sixteen new traces match on all seven values. These cases were selected to probe specific behavior and include
 overlapping input prefixes. They are neither independent samples nor an
 estimate of whole-game accuracy. Even a full match here says nothing
 about sub-unit movement, rendering, sound or unobserved state.
@@ -137,7 +146,7 @@ To reproduce the command stream, use the header above with version 111
 and skill byte 0. For every recorded mask in map01.csv, encode one signed
 byte each for forward and sideways, a signed little-endian 16-bit angle,
 and one button byte. Append 0x80. All moving commands here use run.
-Bit 1 by value gives forward 50, 16 gives sideways −40, 32 gives
+The mask value 1 gives forward 50, 16 gives sideways −40, 32 gives
 sideways 40, 64 gives attack button 1 and 128 gives use button 2.
 The right turn mask 8 gives −320 for the first five consecutive tics
 and −1280 thereafter. Other fields are zero.

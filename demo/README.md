@@ -26,7 +26,7 @@ The needle reads the weapon's live pressure. The gauge sweeps between fine angle
 
 ### Reproduce the original run
 
-The supplied tape contains 1,524 little-endian key masks. No health, weapons, camera state or enemy positions are injected. [Humboldt source](../platform/movie.txt) reconstructs each input. On an installed Linux system the game can replay it without a physical display.
+The supplied tape contains 1,524 little-endian key masks. No health, weapons, camera state or enemy positions are injected. [Original Humboldt source](https://github.com/KirtusJ/Doom-Canary/blob/f3ef4cce39687712f536bf0fa897bcf33c0cbc64/platform/movie.txt) reconstructs each input. On an installed Linux system the game can replay it without a physical display.
 
 ~~~sh
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software \
@@ -35,3 +35,7 @@ sha256sum replay.raw
 ~~~
 
 Each record has a 320 × 200 BGRA frame followed by 315 unsigned 8-bit PCM samples. The replay spans 43.54 seconds at 35 tics per second, from the opening title through combat on E1M1 and MAP01. The MP4 presents the framebuffer at its 4:3 display aspect ratio. See [the review](../acr/release.md) for capture checks.
+
+## Additional 0.2.0 replays
+
+Replace the input filename in the Round Two command with [medium.tape](medium.tape) or [medium-soaker.tape](medium-soaker.tape). Each file has 906 records. The first uses the pistol. The second unlocks the hidden weapon on MAP01 and takes it through the exit into MAP02. See the [playtest notes](../acr/round-two.md) for the changes in timing.

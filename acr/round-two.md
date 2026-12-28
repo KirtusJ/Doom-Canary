@@ -30,3 +30,19 @@ SHA-256 is used for byte identity. The [ELF and package audit](elf-0.2.0.json) c
 ## Open issues
 
 The floor support patch samples four corners. Crispy uses a more general bounding-box and line-opening calculation. Sub-unit movement, obstruction handling, aiming, random numbers, actor states, some sector actions, the intermission and episode endings still need work. The first build’s scope limits for music, menus, mods, demos and multiplayer remain. See the [project README](../README.md).
+
+## Final delivery checks
+
+The Linux guest ran 374 simulation cases and 370 campaign cases. The latter are also covered by the larger direct transition suite, so the counts overlap. A fresh install of the exact Debian archive opened a 960 × 720 window under an unprivileged account. The normal and missing-audio launches exited successfully. The invalid-display and short-input controls failed as expected. Removal preserved the local save.
+
+The 149,820 bytes of assembled engine source matched the source used for the desktop executable. The game loaded the same input tape in the Linux guest as in the host test harness. All 1,235 framebuffer and audio records matched byte for byte, including the MAP01 exit, intermission and MAP02 start. The MP4 uses these records at 35 Hz with nearest-neighbor scaling and a 4:3 display aspect ratio.
+
+The [five-skill replay](skill-replay.csv) varies only the two skill-selection presses at records 78 and 90. The identical driving inputs reached MAP02 on skills 1 and 2 with 78 and 51 health respectively. On skill 3 the player missed the turn, and on skills 4 and 5 the player had died by record 600. Those failures measure a fixed strategy under different enemy populations and damage rules. They do not show that those maps are impossible.
+
+## Medium difficulty and the hidden weapon
+
+I retested the failed medium run by changing the timing of the westward turn. The [medium tape](../demo/medium.tape) removes records 450 through 479 of the original movement sequence and chooses skill 3 in the menu. The player reached the exit on record 670. MAP02 began on record 876 with 72 health and 31 bullets.
+
+A [second medium route](../demo/medium-soaker.tape) enters the secret immediately after the menu, then shortens the same southbound run by 32 tics. The player finished MAP01 on record 698 with weapon 9 and three pressure units. MAP02 began on record 904 with the same weapon and pressure, 70 health, two armor points and 55 bullets. These two extra runs used the normal boot and tick functions of the standalone Linux object through the host adapter. The longer skill 1 movie received the separate Linux guest byte comparison. Attempts on skills 4 and 5 did not reach the exit during the timebox.
+
+The [Linux installation report](../platform/QA.md) also covers a successful in-place upgrade from 0.1.0 and preservation of the old save file.
