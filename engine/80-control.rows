@@ -3,6 +3,7 @@
 fn start_level(a: write u32[4194304], d: read u8[67108864], map, skill)
     unpack_level(a, d, map, skill)
     game_reset(a)
+    census(a)
     line = 0
   link clear_seen
     a[line + 820000] = 0
@@ -33,7 +34,7 @@ fn complete(a: write u32[4194304], d: read u8[67108864])
     if map == 8 -> ep1
     if map == 17 -> ep2
     if map == 26 -> ep3
-    map = 30
+    map = 29
     -> carry
   link ep1
     map = 3
@@ -160,7 +161,15 @@ fn menu_select(a: write u32[4194304], d: read u8[67108864], mode)
     a[66097] = 2
     return
   link next
+    stage = a[66323]
+    if stage >= 4 -> proceed
+    a[66323] = 4
+    a[66324] = 0
+    a[65548] = 16
+    return
+  link proceed
     complete(a, d)
+    a[65548] = 15
     return
   link quit
     a[66099] = 1

@@ -1,0 +1,137 @@
+# Separate full-engine checks. Index 255 denotes an ending or absent
+# secret branch. Expected routes come from the reference campaign rules.
+table qa_regular: u8 =
+    1 2 3 4 5 6 7 255 3
+    10 11 12 13 14 15 16 255 14
+    19 20 21 22 23 24 25 255 24
+    28 29 30 31 32 33 34 255 29
+    37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52
+    53 54 55 56 57 58 59 60 61 62 63 64 65 255 51 51
+table qa_secret: u8 =
+    255 255 8 255 255 255 255 255 255
+    255 255 255 255 17 255 255 255 255
+    255 255 255 255 255 26 255 255 255
+    255 35 255 255 255 255 255 255 255
+    255 255 255 255 255 255 255 255 255 255 255 255 255 255 66 255
+    255 255 255 255 255 255 255 255 255 255 255 255 255 255 67 255
+
+fn qa_route(a: write u32[4194304], d: read u8[67108864], level, skill, secret, dest) -> u64
+    start_level(a, d, level, skill)
+    a[65540] = 97
+    a[65541] = 137
+    a[65542] = 9
+    a[65543] = 63
+    a[65547] = 7
+    a[65549] = 10
+    a[65550] = 5
+    a[65551] = secret
+    a[65553] = 2046
+    a[65554] = 183
+    a[65555] = 14
+    a[65556] = 32
+    a[65557] = 257
+    a[65570] = 500
+    a[65571] = 1000
+    a[65572] = 159
+    a[65573] = 101
+    a[65574] = 1
+    a[65578] = 2
+    a[65582] = 63
+    a[66300] = 7
+    a[66323] = 0
+    menu_keys(a, d, 1048576)
+    menu_keys(a, d, 1048576)
+    mode = a[66300]
+    live = a[66306]
+    if dest == 255 -> ending
+    if mode != 0 -> screen
+    if live != 1 -> screen
+    got = a[67003]
+    if got != dest -> route
+    difficulty = a[67004]
+    if difficulty != skill -> levelskill
+    value = a[65540]
+    if value != 97 -> inventory
+    value = a[65541]
+    if value != 137 -> inventory
+    value = a[65542]
+    if value != 9 -> inventory
+    value = a[65543]
+    if value != 63 -> inventory
+    value = a[65553]
+    if value != 2046 -> inventory
+    value = a[65554]
+    if value != 183 -> inventory
+    value = a[65555]
+    if value != 14 -> inventory
+    value = a[65556]
+    if value != 32 -> inventory
+    value = a[65557]
+    if value != 257 -> inventory
+    value = a[65574]
+    if value != 1 -> inventory
+    value = a[65578]
+    if value != 2 -> inventory
+    value = a[65582]
+    if value != 63 -> inventory
+    value = a[65547]
+    if value != 0 -> leak
+    value = a[65549]
+    if value != 0 -> leak
+    value = a[65550]
+    if value != 0 -> leak
+    value = a[65551]
+    if value != 0 -> leak
+    value = a[65570]
+    if value != 0 -> leak
+    value = a[65571]
+    if value != 0 -> leak
+    value = a[65572]
+    if value != 0 -> leak
+    value = a[65573]
+    if value != 0 -> leak
+    return 0
+  link ending
+    if mode != 1 -> screen
+    if live != 0 -> screen
+    return 0
+  link screen
+    return 1
+  link route
+    return 2
+  link levelskill
+    return 3
+  link inventory
+    return 4
+  link leak
+    return 5
+
+fn desktop_entry(unused, a: write u32[4194304], d: read u8[67108864], temp: write u32[4194308]) -> i32
+    skill = 1
+  link sweep
+    level = 0
+  link regular
+    if level >= 68 -> next
+    normal = qa_regular
+    dest = normal[level]
+    check = qa_route(a, d, level, skill, 1, dest)
+    if check != 0 -> ordinary
+    if level >= 68 -> next
+    secret = qa_secret
+    hidden = secret[level]
+    if hidden == 255 -> more
+    check = qa_route(a, d, level, skill, 2, hidden)
+    if check != 0 -> branch
+  link more
+    level += 1
+    -> regular
+  link next
+    skill += 1
+    if skill <= 5 -> sweep
+    return 0
+  link ordinary
+    return check
+  link branch
+    check += 10
+    return check
+

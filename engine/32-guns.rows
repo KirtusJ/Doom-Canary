@@ -17,63 +17,23 @@ fn weapon(a: write u32[4194304], d: read u8[67108864])
     w = a[65542]
     tic = a[65552]
     if w == 9 -> water
-    state = a[65544]
+    lift: i64 = a[65597]
+    y += lift
     id = w << 4
     id += 200
-    if state == 0 -> idle
-    if w == 3 -> shotgun
-    if w == 10 -> double
-    if w == 8 -> saw
-    if w == 1 -> punch
-    if w == 7 -> bfg
-    if w == 4 -> rapid
-    frame = 1 if state > 3 else 2
-    if w != 2 -> bright
-    -> muzzle
-  link rapid
-    frame = tic >> 1
-    frame &= 1
-    -> muzzle
-  link bright
-    frame = 0
-    -> muzzle
-  link shotgun
-    if state > 23 -> bright
-    if state < 4 -> idle
-    frame = 1
-    if state >= 18 -> draw
-    if state < 8 -> draw
-    frame = 2
-    -> draw
-  link double
-    frame = 42 - state
-    five = 5
-    frame /= five
-    if frame < 8 -> draw
-    -> idle
-  link punch
-    frame = 1 if state > 6 else 2
-    -> draw
-  link saw
-    frame = tic & 1
-    frame += 2
-    -> draw
-  link bfg
-    frame = 1
-    -> muzzle
+    frame = a[65595]
+    frame += id
+    blit(a, d, frame, x, y)
+    light = a[65596]
+    if light == 0 -> done
+    extra = 7 if w == 10 else 9
+    light += extra
+    light += id
+    blit(a, d, light, x, y)
+  link done
+    return
   link water
     super_soaker(a, x, y)
-    return
-  link idle
-    frame = 0
-    -> draw
-  link muzzle
-    if state < 3 -> draw
-    flashid = id + 10
-    blit(a, d, flashid, x, y)
-  link draw
-    id += frame
-    blit(a, d, id, x, y)
     return
 
 fn draw_game(a: write u32[4194304], d: read u8[67108864])

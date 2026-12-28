@@ -47,8 +47,8 @@ doors Devices
 table SAVE_APP: u8 = 100 111 111 109 45 99 97 110 97 114 121 0
 table SAVE_RB: u8 = 114 98 0
 table SAVE_WB: u8 = 119 98 0
-table SAVE_NAME: u8 = 113 117 105 99 107 46 100 99 115 0
-table SAVE_TEMP: u8 = 116 109 112 88 88 88 88 88 88 0
+table SAVE_NAME: u8 = 113 117 105 99 107 50 46 100 99 115 0
+table SAVE_TEMP: u8 = 116 109 112 50 88 88 88 88 88 88 0
 
 table WINDOW_TITLE: u8 = 70 114 101 101 100 111 111 109 32 47 32 68 111 111 109 32 67 97 110 97 114 121 0
 table REPLAY_ENV: u8 = 68 79 79 77 95 67 65 78 65 82 89 95 82 69 80 76 65 89 0
@@ -359,7 +359,7 @@ fn slot_path(h: Devices, path: write u8[1024], tmp: write u8[1024]) -> u64
     tmp[at] = c
     at += 1
     i += 1
-    if i < 10 -> append
+    if i < 11 -> append
     return 1
   link error
     return 0
@@ -397,7 +397,7 @@ fn slot_read(h: Devices, path: read u8[1024], buf: write u32[4194308]) -> u64
     magic = buf[4194304]
     if magic != 827540292 -> error
     version = buf[4194305]
-    if version != 1 -> error
+    if version != 2 -> error
     checksum = slot_checksum(buf)
     lo = buf[4194306]
     hi = buf[4194307]
@@ -417,7 +417,7 @@ fn slot(h: Devices, a: write u32[4194304], buf: write u32[4194308], action)
     slot_copy(buf,a)
     checksum = slot_checksum(buf)
     buf[4194304] = 827540292
-    buf[4194305] = 1
+    buf[4194305] = 2
     buf[4194306] = checksum
     checksum >>= 32
     buf[4194307] = checksum

@@ -31,6 +31,10 @@ fn sim_ammo(a: write u32[4194304], slot, amount) -> u64
   link double
     amount *= 2
   link add
+    dropped = a[65598]
+    if dropped == 0 -> credit
+    amount >>= 1
+  link credit
     slot += 65554
     got = sim_grant(a, slot, amount, capacity)
     return got
@@ -45,6 +49,11 @@ fn sim_weapon(a: write u32[4194304], w) -> u64
     owned |= bit
     a[65553] = owned
     if has != 0 -> ammo
+    active = a[65590]
+    if active == 0 -> equip
+    a[65593] = w
+    -> ammo
+  link equip
     a[65542] = w
   link ammo
     bonus = 0
@@ -250,15 +259,32 @@ fn sim_pickup(a: write u32[4194304], p)
     if f > 56 -> done
     if f < -8 -> done
     kind = a[p + 3]
+    dropped = a[p + 4]
+    dropped >>= 31
+    a[65598] = dropped
     taken = sim_collect(a, kind)
+    a[65598] = 0
     if taken == 0 -> done
     p &= 4194288
     a[p + 7] = 5
     a[65546] = 6
     a[65548] = 11
+    # Only pickups with MF_COUNTITEM increment the intermission count.
+    if kind == 2014 -> bonus
+    if kind == 2015 -> bonus
+    if kind == 2013 -> bonus
+    if kind == 2022 -> bonus
+    if kind == 2023 -> bonus
+    if kind == 2024 -> bonus
+    if kind == 2026 -> bonus
+    if kind == 2045 -> bonus
+    if kind == 83 -> bonus
+    -> notify
+  link bonus
     num = a[65550]
     num += 1
     a[65550] = num
+  link notify
     remaining = a[65559]
     if remaining != 0 -> done
     sim_message(a, 5)
@@ -310,6 +336,8 @@ fn sim_secret(a: write u32[4194304], edge)
     owned |= 512
     a[65553] = owned
     a[65542] = 9
+    a[65590] = 0
+    a[65593] = 0
     a[65582] = 100
     a[65569] = 0
     a[65546] = 14
@@ -339,6 +367,11 @@ fn sim_select(a: write u32[4194304], edge)
     bit <<= w
     bit &= owned
     if bit == 0 -> done
+    active = a[65590]
+    if active == 0 -> now
+    a[65593] = w
+    return
+  link now
     a[65542] = w
   link done
     return
@@ -584,6 +617,7 @@ fn sim_drop(a: write u32[4194304], p, t)
     a[q + 2] = 0
     a[q + 5] = sec
     a[q + 8] = 0
+    a[q + 4] = 2147483648
   link done
     return
 
@@ -686,10 +720,11 @@ fn sim_hurt(a: write u32[4194304], p, amount)
     a[p + 7] = 4
     a[p + 8] = 20
     if t == 2035 -> barrel
+    if t == 88 -> victory
+    if t == 3006 -> done
     count = a[65549]
     count += 1
     a[65549] = count
-    if t == 88 -> victory
     sim_boss(a, t)
     sim_drop(a, p, t)
     return

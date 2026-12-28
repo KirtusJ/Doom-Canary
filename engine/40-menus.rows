@@ -136,25 +136,171 @@ fn options_screen(a: write u32[4194304], d: read u8[67108864])
     label(a, d, 23, 85, 160)
     return
 
+# The denominator belongs to level spawn. A consumed bonus or a cleared
+# sector special is no longer identifiable at the end of the level.
+fn census(a: write u32[4194304])
+    kills = 0
+    items = 0
+    secrets = 0
+    n = a[65580]
+    i = 0
+  link things
+    if i >= n -> sectors
+    if i >= 2048 -> sectors
+    p = i << 4
+    state = a[p + 294919]
+    if state == 5 -> more
+    kind = a[p + 294915]
+    hp = a[p + 294918]
+    if hp == 0 -> pickup
+    if kind == 2035 -> more
+    if kind == 3006 -> more
+    if kind == 88 -> more
+    kills += 1
+    -> more
+  link pickup
+    if kind == 2013 -> bonus
+    if kind == 2014 -> bonus
+    if kind == 2015 -> bonus
+    if kind == 2022 -> bonus
+    if kind == 2023 -> bonus
+    if kind == 2024 -> bonus
+    if kind == 2026 -> bonus
+    if kind == 2045 -> bonus
+    if kind != 83 -> more
+  link bonus
+    items += 1
+  link more
+    i += 1
+    -> things
+  link sectors
+    count = a[67001]
+    i = 0
+  link sector
+    if i >= count -> done
+    if i >= 4096 -> done
+    slot = i << 3
+    flag = a[slot + 262149]
+    if flag != 9 -> next
+    secrets += 1
+  link next
+    i += 1
+    -> sector
+  link done
+    a[66320] = kills
+    a[66321] = items
+    a[66322] = secrets
+    return
+
+# Each total starts at -1, then rises by two per tic. Time and par
+# share one counter advancing by three seconds per tic.
+fn tally_step(a: write u32[4194304], stage, goal, increment) -> u64
+    stage &= 3
+    index = stage + 66330
+    current = a[66323]
+    if stage > current -> hidden
+    if stage < current -> finished
+    delay = a[66324]
+    if delay != 0 -> hidden
+    count = a[index]
+    count += increment
+    a[index] = count
+    if count > goal -> advance
+    beat = a[66325]
+    beat &= 3
+    if beat != 0 -> show
+    a[65548] = 1
+  link show
+    count -= 1
+    return count
+  link advance
+    a[65548] = 16
+    a[66324] = 36
+    current += 1
+    a[66323] = current
+  link finished
+    return goal
+  link hidden
+    return 999999
+
+fn percent(a: write u32[4194304], d: read u8[67108864], tally, stage, y: i64)
+    k = stage & 3
+    total = a[k + 66320]
+    if total == 0 -> empty
+    tally *= 100
+    tally /= total
+    -> paint
+  link empty
+    tally = 0
+  link paint
+    value = tally_step(a, stage, tally, 2)
+    if value == 999999 -> done
+    number(a, d, value, 269, y, 120)
+    blit(a, d, 430, 270, y)
+  link done
+    return
+
+fn duration(a: write u32[4194304], d: read u8[67108864], seconds, x: i64)
+    minute = 60
+    left = seconds % minute
+    seconds /= minute
+    number(a, d, left, x, 158, 120)
+    x -= 26
+    if left >= 10 -> colon
+    blit(a, d, 120, x, 158)
+  link colon
+    x -= 9
+    blit(a, d, 431, x, 158)
+    number(a, d, seconds, x, 158, 120)
+    return
+
 fn intermission(a: write u32[4194304], d: read u8[67108864])
     blit(a, d, 419, 0, 0)
-    shade_view(a)
-    id = a[67003]
-    id += 600
-    center_patch(a, d, id, 12)
-    center_patch(a, d, 425, 35)
-    blit(a, d, 426, 52, 66)
-    blit(a, d, 427, 52, 93)
-    blit(a, d, 428, 52, 120)
+    map = a[67003]
+    if map >= 68 -> done
+    id = map + 600
+    center_patch(a, d, id, 2)
+    center_patch(a, d, 425, 24)
+    blit(a, d, 426, 50, 54)
+    blit(a, d, 427, 50, 81)
+    blit(a, d, 429, 50, 108)
+    delay = a[66324]
+    if delay == 0 -> totals
+    delay -= 1
+    a[66324] = delay
+  link totals
+    beat = a[66325]
+    beat += 1
+    a[66325] = beat
     kills = a[65549]
+    percent(a, d, kills, 0, 54)
     items = a[65550]
+    percent(a, d, items, 1, 81)
+    secrets = a[65583]
+    percent(a, d, secrets, 2, 108)
+    blit(a, d, 428, 16, 158)
+    blit(a, d, 432, 176, 158)
     seconds = a[65552]
     rate = 35
     seconds /= rate
-    number(a, d, kills, 261, 66, 120)
-    number(a, d, items, 261, 93, 120)
-    number(a, d, seconds, 261, 120, 120)
-    label(a, d, 28, 89, 178)
+    times = par_seconds
+    if map >= 68 -> done
+    limit = times[map]
+    goal = seconds if seconds > limit else limit
+    time = tally_step(a, 3, goal, 3)
+    if time == 999999 -> done
+    if time >= seconds -> par
+    seconds = time
+  link par
+    if time >= limit -> draw
+    limit = time
+  link draw
+    duration(a, d, seconds, 147)
+    duration(a, d, limit, 304)
+    stage = a[66323]
+    if stage < 4 -> done
+    label(a, d, 28, 100, 186)
+  link done
     return
 
 fn draw_menu(a: write u32[4194304], d: read u8[67108864])

@@ -442,6 +442,74 @@ fn sim_readout(a: write u32[4194304])
     a[65543] = 0
     return
 
+# The vanilla fallback preference uses strict thresholds for the
+# double barrel and BFG. Firing an already equipped weapon permits equality.
+fn sim_fallback(a: read u32[4194304]) -> u64
+    mask = a[65553]
+    cells = a[65557]
+    shells = a[65555]
+    bullets = a[65554]
+    rockets = a[65556]
+    exists = mask & 64
+    if exists == 0 -> skip6
+    if cells <= 0 -> skip6
+    return 6
+  link skip6
+    exists = mask & 1024
+    if exists == 0 -> skip10
+    if shells <= 2 -> skip10
+    return 10
+  link skip10
+    exists = mask & 16
+    if exists == 0 -> skip4
+    if bullets <= 0 -> skip4
+    return 4
+  link skip4
+    exists = mask & 8
+    if exists == 0 -> skip3
+    if shells <= 0 -> skip3
+    return 3
+  link skip3
+    exists = mask & 4
+    if exists == 0 -> skip2
+    if bullets <= 0 -> skip2
+    return 2
+  link skip2
+    exists = mask & 256
+    if exists == 0 -> skip8
+    if mask <= 0 -> skip8
+    return 8
+  link skip8
+    exists = mask & 32
+    if exists == 0 -> skip5
+    if rockets <= 0 -> skip5
+    return 5
+  link skip5
+    exists = mask & 128
+    if exists == 0 -> skip7
+    if cells <= 40 -> skip7
+    return 7
+  link skip7
+    return 1
+
+fn sim_loaded(a: read u32[4194304], w) -> u64
+    slot = sim_chamber(a, w)
+    if slot == 0 -> yes
+    slot &= 4194303
+    supply = a[slot]
+    cost = 1
+    if w != 7 -> two
+    cost = 40
+  link two
+    if w != 10 -> compare
+    cost = 2
+  link compare
+    if supply < cost -> empty
+  link yes
+    return 1
+  link empty
+    return 0
+
 fn sim_spend(a: write u32[4194304], w) -> u64
     slot = sim_chamber(a, w)
     if slot == 0 -> ok
@@ -468,18 +536,12 @@ fn sim_spend(a: write u32[4194304], w) -> u64
     a[65548] = 13
     a[65569] = 8
     if w == 9 -> stop
-    bullets = a[65554]
-    if bullets == 0 -> melee
-    a[65542] = 2
-    return 0
-  link melee
-    a[65542] = 1
+    fallback = sim_fallback(a)
+    a[65542] = fallback
   link stop
     return 0
 
 fn sim_shoot(a: write u32[4194304], firstshot)
-    ready = a[65569]
-    if ready != 0 -> done
     w = a[65542]
     loaded = sim_spend(a, w)
     if loaded == 0 -> done
@@ -497,11 +559,9 @@ fn sim_shoot(a: write u32[4194304], firstshot)
     if w == 9 -> water
     if w == 10 -> double
     a[65548] = 1
-    a[65569] = 14
     -> bullet
   link chain
     a[65548] = 1
-    a[65569] = 4
     a[65544] = 4
   link bullet
     spread = 0 if firstshot != 0 else 1
@@ -509,42 +569,35 @@ fn sim_shoot(a: write u32[4194304], firstshot)
     return
   link fist
     a[65548] = 3
-    a[65569] = 18
     a[65544] = 10
     sim_fist(a, w, angle)
     return
   link saw
     a[65548] = 7
-    a[65569] = 4
     sim_fist(a, w, angle)
     return
   link shotgun
     a[65548] = 2
-    a[65569] = 37
     a[65544] = 28
     sim_burst(a, angle, 7, 1)
     return
   link double
     a[65548] = 2
-    a[65569] = 52
     a[65544] = 42
     sim_burst(a, angle, 20, 2)
     return
   link rocket
     a[65548] = 4
-    a[65569] = 20
     kind = 5101
     power = 20
     -> launch
   link plasma
     a[65548] = 5
-    a[65569] = 3
     kind = 5102
     power = 5
     -> launch
   link bfg
     a[65548] = 6
-    a[65569] = 30
     kind = 5103
     power = 100
     -> launch
@@ -561,5 +614,174 @@ fn sim_shoot(a: write u32[4194304], firstshot)
     dice += 1
     power *= dice
     sim_launch(a, 65536, kind, angle, power, aim)
+  link done
+    return
+
+# Attack timeline derived from the supplied state durations. Each weapon
+# occupies 64 tics. Bits 0..3 frame, 4..6 flash, 7 action, 8 refire,
+# 9 ready. A refire action is evaluated on entry, before its hold time.
+table weapon_tics: u16 =
+    # 0 unused   action   refire 
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    # 1 fist B4 C4 D5 C4 B5  action 4  refire 17
+    1 1 1 1 130 2 2 2 3 3 3 3 3 2 2 2
+    2 257 1 1 1 1 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    # 2 pistol A4 B6 C4 B5  action 4  refire 14
+    0 0 0 0 145 17 17 17 17 17 18 2 2 2 257 1
+    1 1 1 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    # 3 shotgun A3 A7 B5 C5 D4 C5 B5 A3 A7  action 3  refire 37
+    0 0 0 144 16 16 16 32 32 32 1 1 1 1 1 2
+    2 2 2 2 3 3 3 3 2 2 2 2 2 1 1 1
+    1 1 0 0 0 256 0 0 0 0 0 0 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    # 4 chaingun A4 B4  action 0,4  refire 8
+    144 16 16 16 161 33 33 33 768 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    # 5 launcher B8 B12  action 8  refire 20
+    17 17 17 33 33 33 33 49 177 49 49 65 65 65 65 1
+    1 1 1 1 768 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    # 6 plasma A3 B20  action 0  refire 3
+    144 16 16 273 1 1 1 1 1 1 1 1 1 1 1 1
+    1 1 1 1 1 1 1 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    # 7 BFG A20 B10 B10 B20  action 30  refire 40
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    0 0 0 0 17 17 17 17 17 17 17 17 17 17 145 33
+    33 33 33 33 33 1 1 1 257 1 1 1 1 1 1 1
+    1 1 1 1 1 1 1 1 1 1 1 1 512 512 512 512
+    # 8 chainsaw A4 B4  action 0,4  refire 8
+    128 0 0 0 129 1 1 1 768 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    # 9 water   action   refire 
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    512 512 512 512 512 512 512 512 512 512 512 512 512 512 512 512
+    # 10 super shotgun A3 A7 B7 C7 D7 E7 F7 G6 H6 A5  action 3  refire 51,57
+    0 0 0 144 16 16 16 32 32 32 33 1 1 1 1 1
+    1 2 2 2 2 2 2 2 3 3 3 3 3 3 3 4
+    4 4 4 4 4 4 5 5 5 5 5 5 5 6 6 6
+    6 6 6 263 7 7 7 7 7 256 0 0 0 0 512 512
+
+fn sim_phase(w, age) -> u64
+    tabledata = weapon_tics
+    if w > 10 -> idle
+    if age >= 64 -> idle
+    w <<= 6
+    w += age
+    if w >= 704 -> idle
+    step = tabledata[w]
+    return step
+  link idle
+    return 512
+
+fn sim_idle_weapon(a: write u32[4194304])
+    a[65590] = 0
+    a[65591] = 0
+    a[65595] = 0
+    a[65596] = 0
+    w = a[65542]
+    if w != 8 -> done
+    frame = a[65552]
+    frame >>= 2
+    frame &= 1
+    frame += 2
+    a[65595] = frame
+  link done
+    return
+
+# Once started, an attack runs through its wind-up even after trigger
+# release. This also preserves the chaingun and saw's second action.
+fn sim_weapon_tic(a: write u32[4194304], keys)
+    fire = keys & 64
+    if fire != 0 -> begin
+    refill = sim_grant(a, 65582, 1, 100)
+  link begin
+    y = a[65597]
+    if y == 0 -> enabled
+    if y <= 6 -> raised
+    y -= 6
+    a[65597] = y
+    return
+  link raised
+    a[65597] = 0
+  link enabled
+    w = a[65542]
+    if w == 9 -> water
+    active = a[65590]
+    if active != w -> ready
+    age = a[65591]
+    row = sim_phase(w, age)
+    refire = row & 256
+    finished = row & 512
+    if refire == 0 -> endcheck
+    pending = a[65593]
+    if pending != 0 -> switch
+    enough = sim_loaded(a, w)
+    if enough == 0 -> dry
+    if fire != 0 -> repeat
+  link endcheck
+    if finished != 0 -> ready
+    -> process
+  link ready
+    pending = a[65593]
+    if pending != 0 -> switch
+    if fire == 0 -> idle
+    enough = sim_loaded(a, w)
+    if enough == 0 -> dry
+    a[65592] = 1
+    -> attack
+  link repeat
+    a[65592] = 0
+  link attack
+    age = 0
+    a[65590] = w
+    row = sim_phase(w, age)
+    if w != 7 -> process
+    a[65548] = 6
+  link process
+    frame = row & 15
+    flash = row >> 4
+    flash &= 7
+    a[65595] = frame
+    a[65596] = flash
+    age += 1
+    a[65591] = age
+    hit = row & 128
+    if hit == 0 -> done
+    enough = sim_loaded(a, w)
+    if enough == 0 -> done
+    firstshot = a[65592]
+    sim_shoot(a, firstshot)
+    return
+  link dry
+    pending = sim_fallback(a)
+    a[65548] = 13
+  link switch
+    a[65542] = pending
+    a[65593] = 0
+  link idle
+    sim_idle_weapon(a)
+    return
+  link water
+    sim_idle_weapon(a)
+    if fire == 0 -> done
+    ready = a[65569]
+    if ready != 0 -> done
+    sim_shoot(a, 1)
   link done
     return

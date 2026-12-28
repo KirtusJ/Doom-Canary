@@ -4,9 +4,10 @@ The regression module uses the game rows and the same packed WAD data as the des
 
 ```sh
 set -eu
-canary make engine/00-angle.rows engine/01-map.rows \
+cat engine/00-angle.rows engine/01-map.rows \
   game/sim.rows game/sim1.rows game/sim2.rows game/sim3.rows game/sim4.rows \
-  game/tests/Regression.rows game/tests/Linux.rows -o regression.canary
+  game/tests/Regression.rows game/tests/Linux.rows | tr -d '\r' > regression.txt
+canary make regression.txt -o regression.canary
 canary check regression.canary
 canary object regression.canary -o regression.o
 humboldt run platform/link.txt regression.o assets.bin game/tests/Linux.rows --output regression
@@ -27,6 +28,27 @@ A zero exit means every predicate below held. For a nonzero exit, subtract the b
 | 60, 70 | qa_progress | Defeating the last boss on E2M8 and E3M8 using direct damage |
 | 80 | qa_map | Every level at each skill, including one player start, sprite pointers, 24 forward running tics, displacement and sector bounds |
 | 90 | qa_pad | MAP28 paired teleporters allow a player to walk off the destination |
+| 100 | qa_spawns | Six reference traces comparing bullet count at every tic, including a tap during the weapon lift |
+| 110 | qa_stock | Tap and hold schedules for the nine standard weapons over 109 tics each, using the ready state |
+| 130 | qa_ledger | Dropped ammunition, counted vs ordinary pickups and counted vs excluded kills |
+| 140 | qa_staircase | Three connected same-material steps and an adjoining floor that must stay put |
+
+## Campaign replay
+
+Build the following separately with the complete engine text. It enters the intermission at every normal destination and each of the six secret branches under all five skill settings. The first input skips counting and the second confirms the transition. The oracle checks destination, skill, title return, retained inventory and reset effects.
+
+```sh
+set -eu
+canary make engine.txt game/tests/Campaign.rows -o campaign.canary
+canary check campaign.canary
+canary object campaign.canary -o campaign.o
+humboldt run platform/link.txt campaign.o assets.bin game/tests/Campaign.rows --output campaign
+chmod +x campaign
+./campaign
+echo "Campaign checks passed"
+```
+
+Exit values 1–5 indicate a mode, destination, difficulty, carry or leakage mismatch. Values 11–15 indicate the same issues on a secret branch. The tests do not traverse the levels.
 
 ## Proof replay
 
@@ -36,13 +58,17 @@ Use Lean 4.24.0 and the standalone `splendida-order` binary. Splendida statement
 set -eu
 cd game/proofs
 lean Deluge.lean
-for stem in slots charge cross-low cross-high
+lean Pistol.lean
+for stem in slots charge cross-low cross-high weapon-frame pistol-bound
 do
   splendida-order check "$stem.spo1" "$stem.spe1"
 done
 # Deliberately false signed 32-bit bound. The expected status is 2.
 rc=0
 splendida-order check cross-narrow.spo1 cross-narrow.spx1 || rc=$?
+test "$rc" -eq 2
+rc=0
+splendida-order check pistol-early.spo1 pistol-early.spx1 || rc=$?
 test "$rc" -eq 2
 ```
 

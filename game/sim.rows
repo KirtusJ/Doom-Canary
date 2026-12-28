@@ -299,6 +299,8 @@ fn game_reset(a: write u32[4194304])
     a[65553] = 6
     a[65554] = 50
     a[65568] = 1
+    # P_BringUpWeapon already advances the first six units at spawn.
+    a[65597] = 90
     sim_index(a)
     i = 0
   link zero_doors

@@ -209,6 +209,8 @@ def export(src,phase):
  put(429,graphic('WISCRT2'))
  def atlas(j,keys):
   for i,k in enumerate(keys.split()):put(j+i,graphic(k))
+ atlas(430,'WIPCNT WICOLON WIPAR WIENTER')
+ for digit in range(10):put(440+digit,graphic('WINUM'+str(digit)))
  atlas(110,'STBAR STARMS STTPRCNT STTMINUS STFDEAD0 STFKILL0 STFOUCH0 STFEVL0 STFGOD0')
  for j,prefix in [(120,'STTNUM'),(130,'STYSNUM'),(140,'STGNUM'),(150,'STKEYS')]:
   for i in range(10):put(j+i,graphic(prefix+str(i)))
@@ -217,7 +219,7 @@ def export(src,phase):
  for i,prefix in enumerate(['','PUNG','PISG','SHTG','CHGG','MISG','PLSG','BFGG','SAWG','','SHT2']):
   if not prefix:continue
   for j,c in enumerate('ABCDEFGHIJ'):put(200+i*16+j,graphic(prefix+c+'0'))
-  for j,c in enumerate('AB'):put(200+i*16+10+j,graphic(prefix[:3]+'F'+c+'0'))
+  for j,c in enumerate('ABCD'):put(200+i*16+10+j,graphic(prefix[:3]+'F'+c+'0'))
  atlas(400,'M_DOOM M_SKULL1 M_SKULL2 M_NGAME M_EPISOD M_SKILL M_JKILL M_ROUGH M_HURT M_ULTRA M_NMARE M_PAUSE M_NEWG M_QUITG M_OPTION')
  for i in range(33,96):put(500+i,graphic('STCFN%03d'%i))
  for i,s in enumerate('PISTOL SHOTGN PUNCH RLAUNC PLASMA BFG SAWFUL FIRXPL DOROPN PLPAIN ITEMUP PLDETH NOWAY SWTCHN SGCock BAREXP'.upper().split(),1):

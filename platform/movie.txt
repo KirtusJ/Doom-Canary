@@ -1,55 +1,86 @@
-# Input tape from the Linux gameplay capture. No state or images are
-# stored here. Each record is one 35 Hz keyboard sample.
-const ENTER = 1048576
-const MAP = 262144
-const ESCAPE = 524288
-const FIRE = 64
-const USE = 128
-const FORWARD = 1
-const BACK = 2
-const LEFT = 4
-const RIGHT = 8
-const STRAFE = 16
-
+# Each record is one 35 Hz keyboard sample. No images or game state are stored.
+# Forward 1, back 2, turn 4/8, strafe 16/32, fire 64, use 128, run 256.
+# Weapon slots 512..131072. Map 262144, menu 524288, enter 1048576.
 fn hold(mask,tics) {
     word=bytes(8)
     set8(word,0,mask)
     for i in 0 .. tics { put(word) }
 }
-fn tap(mask,tics) {
-    hold(mask,1)
-    hold(0,tics-1)
-}
-fn unlock(n) {
-    tap(FORWARD,n) tap(FORWARD,n)
-    tap(BACK,n) tap(BACK,n)
-    tap(LEFT,n) tap(RIGHT,n)
-    tap(LEFT,n) tap(RIGHT,n)
-    tap(USE,n) tap(FIRE,n)
-}
 fn main() {
-    hold(0,38)
-    tap(ENTER,20) tap(ENTER,22) tap(ENTER,22) tap(ENTER,18)
-    unlock(6) hold(0,24)
-    hold(FORWARD,90) hold(FORWARD|LEFT,4) hold(FORWARD,1)
-    hold(FORWARD|FIRE,21) hold(FORWARD,8) hold(0,6)
-    hold(LEFT,10) hold(0,5) hold(FIRE,30) hold(0,35)
-
-    hold(FORWARD,21) hold(FORWARD|LEFT,19) hold(FORWARD,7)
-    hold(USE,3) hold(0,9) hold(FORWARD,30) hold(0,24)
-    hold(RIGHT,8) hold(FIRE,12) hold(LEFT,7) hold(FIRE,32)
-    hold(FORWARD,55) hold(RIGHT,22) hold(FORWARD|FIRE,34)
-    hold(FORWARD,28) hold(LEFT,22) hold(FIRE,18) hold(0,20)
-    hold(LEFT,21) hold(0,10) tap(MAP,36) tap(MAP,6)
-    hold(LEFT,12) hold(FORWARD,34) hold(0,20)
-
-    tap(ESCAPE,14) tap(ENTER,12) tap(FORWARD,18)
-    tap(ENTER,12) tap(ENTER,17)
-    hold(FORWARD,48) hold(LEFT,20) hold(FIRE,48) hold(LEFT,5)
-    hold(FORWARD|FIRE,50) hold(RIGHT,43) hold(FORWARD,42)
-    hold(LEFT,23) hold(FORWARD,23) tap(USE,21)
-    hold(FORWARD,27) hold(STRAFE,12) tap(USE,17)
-    hold(FORWARD,27) hold(LEFT,15)
-    unlock(3)
-    hold(FIRE,31) hold(LEFT,12) hold(FIRE,19) hold(0,14)
+    hold(0,29)
+    hold(1048576,1)
+    hold(0,11)
+    hold(1048576,1)
+    hold(0,11)
+    hold(1,1)
+    hold(0,11)
+    hold(1048576,1)
+    hold(0,11)
+    hold(1,1)
+    hold(0,11)
+    hold(1,1)
+    hold(0,11)
+    hold(1048576,1)
+    hold(0,20)
+    hold(321,60)
+    hold(128,1)
+    hold(0,15)
+    hold(257,26)
+    hold(272,36)
+    hold(289,5)
+    hold(321,23)
+    hold(288,35)
+    hold(321,30)
+    hold(273,6)
+    hold(257,6)
+    hold(128,1)
+    hold(0,14)
+    hold(257,11)
+    hold(264,17)
+    hold(321,71)
+    hold(264,16)
+    hold(321,50)
+    hold(272,13)
+    hold(321,45)
+    hold(128,1)
+    hold(0,15)
+    hold(257,27)
+    hold(264,17)
+    hold(321,36)
+    hold(128,1)
+    hold(0,205)
+    hold(128,1)
+    hold(0,27)
+    hold(1,1)
+    hold(0,4)
+    hold(1,1)
+    hold(0,4)
+    hold(2,1)
+    hold(0,4)
+    hold(2,1)
+    hold(0,4)
+    hold(4,1)
+    hold(0,4)
+    hold(8,1)
+    hold(0,4)
+    hold(4,1)
+    hold(0,4)
+    hold(8,1)
+    hold(0,4)
+    hold(128,1)
+    hold(0,4)
+    hold(64,1)
+    hold(0,14)
+    hold(321,38)
+    hold(64,14)
+    hold(4,17)
+    hold(64,24)
+    hold(8,28)
+    hold(65,32)
+    hold(1,31)
+    hold(0,8)
+    hold(262144,1)
+    hold(0,34)
+    hold(262144,1)
+    hold(0,14)
 }

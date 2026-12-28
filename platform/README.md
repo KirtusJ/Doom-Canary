@@ -26,7 +26,7 @@ canary make engine.txt platform/linux.txt -o desktop.canary
 canary check desktop.canary
 canary object desktop.canary -o desktop.o
 humboldt run platform/link.txt desktop.o assets.bin platform/linux.txt --output doom-canary
-humboldt run packaging/deb.txt doom-canary --read . --output doom-canary_0.1.0_amd64.deb
+humboldt run packaging/deb.txt doom-canary --read . --output doom-canary_0.2.0_amd64.deb
 ```
 
 The Debian assembler is Humboldt. It writes an ar archive with uncompressed
@@ -52,8 +52,9 @@ Short taps are latched for at least one tic.
 F2 saves and F3 restores the game arena. A menu can request the same by
 writing 1 or 2 to word 66097. Word 66098 reports saved, loaded or failed as
 1, 2 or 3. Word 66099 equal to 1 requests a clean exit. The save file is
-`$XDG_DATA_HOME/doom-canary/quick.dcs`, typically
-`~/.local/share/doom-canary/quick.dcs`. A save is written privately to a
+`$XDG_DATA_HOME/doom-canary/quick2.dcs`, typically
+`~/.local/share/doom-canary/quick2.dcs`. The version 2 slot leaves old `quick.dcs`
+files untouched. A save is written privately to a
 temporary file and renamed after a successful close. Loading checks length,
 version and a noncryptographic checksum in separate memory before copying
 the restored state. Use only saves from this build and user account.

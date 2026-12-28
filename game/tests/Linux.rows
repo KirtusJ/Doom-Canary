@@ -17,6 +17,14 @@ fn desktop_entry(unused, a: write u32[4194304], d: read u8[67108864], temp: writ
     if code != 0 -> boss3
     code = qa_pad(a, d)
     if code != 0 -> pad
+    code = qa_spawns(a, d)
+    if code != 0 -> spawn
+    code = qa_stock(a)
+    if code != 0 -> stock
+    code = qa_ledger(a)
+    if code != 0 -> ledger
+    code = qa_staircase(a)
+    if code != 0 -> stairs
     skill = 1
   link difficulty
     level = 0
@@ -56,3 +64,16 @@ fn desktop_entry(unused, a: write u32[4194304], d: read u8[67108864], temp: writ
     code += 80
     return code
 
+
+  link spawn
+    code += 100
+    return code
+  link stock
+    code += 110
+    return code
+  link ledger
+    code += 130
+    return code
+  link stairs
+    code += 140
+    return code

@@ -163,6 +163,55 @@ fn sim_target(a: read u32[4194304], sec, motion) -> i64
   link found
     return best
 
+# Stairs follow forward-facing boundaries sharing the initial floor
+# material. An active sector terminates its own chain on a cyclic layout.
+fn sim_next_stair(a: read u32[4194304], sec, flat) -> u64
+    i = 0
+    n = a[67000]
+  link scan
+    if i >= n -> end
+    if i >= 8192 -> end
+    p = i << 4
+    front = a[p + 131076]
+    if front != sec -> more
+    back = a[p + 131077]
+    if back >= 4096 -> more
+    busy = a[back + 334096]
+    if busy != 0 -> more
+    offset = back << 3
+    material = a[offset + 262146]
+    if material == flat -> found
+  link more
+    i += 1
+    -> scan
+  link found
+    return back
+  link end
+    return 65535
+
+fn sim_stairs(a: write u32[4194304], sec, k)
+    sec &= 4095
+    offset = sec << 3
+    flat = a[offset + 262146]
+    y: i32 = a[offset + 262144]
+    goal: i64 = y
+    step = 8 if k < 100 else 16
+    speed = 1 if k < 100 else 4
+    count = 0
+  link next
+    if sec >= 4096 -> done
+    if count >= 1024 -> done
+    goal += step
+    a[sec + 330000] = goal
+    a[sec + 334096] = 5
+    a[sec + 342288] = 0
+    a[sec + 346384] = speed
+    sec = sim_next_stair(a, sec, flat)
+    count += 1
+    -> next
+  link done
+    return
+
 fn sim_start(a: write u32[4194304], sec, motion, k)
     if sec >= 4096 -> done
     busy = a[sec + 334096]
@@ -186,12 +235,48 @@ fn sim_start(a: write u32[4194304], sec, motion, k)
     a[off + 262148] = bright
     return
   link begin
+    if k == 7 -> stairs
+    if k == 8 -> stairs
+    if k == 100 -> stairs
+    if k == 127 -> stairs
     seek = 4 if motion == 10 else motion
+    if k == 5 -> ceiling
+    if k == 64 -> ceiling
+    if k == 91 -> ceiling
+    if k == 101 -> ceiling
+    -> target
+  link stairs
+    sim_stairs(a, sec, k)
+    return
+  link ceiling
+    seek = 2
+  link target
     target: i64 = sim_target(a, sec, seek)
     sec &= 4095
     s = sec << 3
     f: i32 = a[s + 262144]
     floor: i64 = f
+    if k == 14 -> raise32
+    if k == 58 -> raise24
+    if k == 140 -> raise512
+    if motion != 5 -> standard
+    if seek != 2 -> standard
+    target += 4
+    top: i32 = a[s + 262145]
+    bound: i64 = top
+    if target <= bound -> standard
+    target = bound
+    -> standard
+  link raise32
+    target = floor + 32
+    -> go
+  link raise24
+    target = floor + 24
+    -> go
+  link raise512
+    target = floor + 512
+    -> go
+  link standard
     if motion == 8 -> crusher
     if motion > 2 -> go
     if target <= floor -> done
@@ -475,6 +560,16 @@ fn sim_action(a: write u32[4194304], p)
     ready = sim_unlock(a, k)
     if ready == 0 -> done
     if tag == 0 -> local
+    if k == 1 -> local
+    if k == 26 -> local
+    if k == 27 -> local
+    if k == 28 -> local
+    if k == 31 -> local
+    if k == 32 -> local
+    if k == 33 -> local
+    if k == 34 -> local
+    if k == 117 -> local
+    if k == 118 -> local
     i = 0
   link loop
     n = a[67001]
@@ -674,6 +769,21 @@ fn sim_use(a: write u32[4194304])
     sim_trace_switch(a, tx, ty, 1)
     return
 
+# A narrow trench may be under the center while a foot is still
+# supported. Preserve contact with the highest reachable sector under
+# the player's footprint. The BSP center still selects sector effects.
+fn sim_support(a: read u32[4194304], x: i64, y: i64, floor: i64, old: i64) -> i64
+    sec = sector_at(a, x, y)
+    sec &= 4095
+    sec <<= 3
+    z: i32 = a[sec + 262144]
+    height: i64 = z
+    if height > old -> skip
+    if height <= floor -> skip
+    return height
+  link skip
+    return floor
+
 fn sim_floor(a: write u32[4194304])
     px: i32 = a[65536]
     py: i32 = a[65537]
@@ -683,7 +793,21 @@ fn sim_floor(a: write u32[4194304])
     sec &= 4095
     a[65539] = sec
     sec <<= 3
-    height = a[sec + 262144]
+    level: i32 = a[sec + 262144]
+    last: i32 = a[65561]
+    height: i64 = level
+    old: i64 = last
+    if height >= old -> store
+    x -= 15
+    y -= 15
+    height = sim_support(a, x, y, height, old)
+    x += 30
+    height = sim_support(a, x, y, height, old)
+    y += 30
+    height = sim_support(a, x, y, height, old)
+    x -= 30
+    height = sim_support(a, x, y, height, old)
+  link store
     a[65561] = height
     return
 

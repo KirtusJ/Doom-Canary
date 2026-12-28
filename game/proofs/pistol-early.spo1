@@ -1,0 +1,4 @@
+SPO1 Z n trigger
+ge n 9 -
+eq trigger 15 14 n * + -
+goal ge trigger 142 -

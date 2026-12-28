@@ -164,21 +164,85 @@ fn sim_chase(a: write u32[4194304], p, kind)
   link done
     return
 
+# One rifle pellet samples angular deviation and damage separately.
+# The supplied hitscan spread uses P_SubRandom shifted by twenty, or
+# two 8192-step angle units per point of difference.
+fn sim_enemy_pellet(a: write u32[4194304], distance)
+    left = sim_rng(a)
+    right = sim_rng(a)
+    spread = left - right
+    spread *= 2
+    invisible = a[65571]
+    if invisible == 0 -> fire
+    offset = sim_rng(a)
+    other = sim_rng(a)
+    offset -= other
+    offset *= 4
+    spread += offset
+  link fire
+    jitter: i64 = sin8192(spread)
+    jitter *= distance
+    die = sim_rng(a)
+    five = 5
+    die %= five
+    die += 1
+    die *= 3
+    if jitter < -1048576 -> miss
+    if jitter > 1048576 -> miss
+    sim_damage(a, die)
+  link miss
+    return
+
+fn sim_windup(kind, distance) -> u64
+    if kind == 3001 -> claw
+    if kind == 3002 -> claw
+    if kind == 58 -> claw
+    if kind == 3003 -> claw
+    if kind == 69 -> claw
+    if kind == 64 -> fire
+    if kind == 66 -> skel
+    if kind == 16 -> rocket
+    if kind == 67 -> heavy
+    if kind == 68 -> heavy
+    if kind == 7 -> heavy
+    if kind == 71 -> spawn
+    return 10
+  link fire
+    return 66
+  link skel
+    if distance >= 60 -> missile
+    return 12
+  link missile
+    return 10
+  link claw
+    return 16
+  link rocket
+    return 6
+  link heavy
+    return 20
+  link spawn
+    return 15
+
 fn sim_attack(a: write u32[4194304], p, kind, d)
     see = sim_sight(a, p)
     if see == 0 -> done
-    roll = sim_rng(a)
-    roll &= 7
-    roll += 1
     if kind == 9 -> shotgun
     if kind == 3004 -> rifle
     if kind == 65 -> rifle
     if kind == 84 -> rifle
     if kind == 7 -> shotgun
-    if d < 65 -> melee
+    if kind == 64 -> fire
+    raw = sim_rng(a)
+    roll = raw & 7
+    roll += 1
+    if kind == 16 -> missile
+    if kind == 68 -> missile
+    if kind == 67 -> missile
+    if d < 60 -> melee
     if kind == 3002 -> done
     if kind == 58 -> done
     if kind == 3006 -> done
+  link missile
     angle = sim_bearing(a, p)
     invisible = a[65571]
     if invisible == 0 -> volley
@@ -189,12 +253,22 @@ fn sim_attack(a: write u32[4194304], p, kind, d)
     angle &= 8191
   link volley
     if kind == 16 -> rocket
+    if kind == 67 -> pair
     if kind == 3005 -> head
     if kind == 3003 -> baron
     if kind == 69 -> baron
     if kind == 68 -> plasma
     roll *= 3
     sim_launch(a, p, 5104, angle, roll, 65536)
+    return
+  link pair
+    roll *= 8
+    side = angle + 128
+    side &= 8191
+    sim_launch(a, p, 5106, side, roll, 65536)
+    angle -= 128
+    angle &= 8191
+    sim_launch(a, p, 5106, angle, roll, 65536)
     return
   link head
     roll *= 5
@@ -213,24 +287,44 @@ fn sim_attack(a: write u32[4194304], p, kind, d)
     sim_launch(a, p, 5101, angle, roll, 65536)
     return
   link shotgun
-    roll *= 2
     a[65548] = 2
-    -> hitscan
+    sim_enemy_pellet(a, d)
+    sim_enemy_pellet(a, d)
+    sim_enemy_pellet(a, d)
+    return
   link rifle
     a[65548] = 1
-  link hitscan
-    invisible = a[65571]
-    if invisible == 0 -> normal
-    d *= 3
-  link normal
-    roll += 2
-    chance = sim_rng(a)
-    chance *= 6
-    if chance < d -> done
-    sim_damage(a, roll)
+    sim_enemy_pellet(a, d)
+    return
+  link fire
+    sim_damage(a, 20)
+    sim_blast(a, 65536, 70, 1)
     return
   link melee
+    if kind == 3002 -> bite
+    if kind == 58 -> bite
+    if kind == 3005 -> headbite
+    if kind == 3003 -> heavy
+    if kind == 69 -> heavy
+    if kind == 66 -> fist
     roll *= 3
+    -> damage
+  link bite
+    ten = 10
+    roll = raw % ten
+    roll += 1
+    roll *= 4
+    -> damage
+  link headbite
+    six = 6
+    roll = raw % six
+    roll += 1
+  link heavy
+    roll *= 10
+    -> damage
+  link fist
+    roll *= 6
+  link damage
     sim_damage(a, roll)
   link done
     return
@@ -262,7 +356,7 @@ fn sim_think(a: write u32[4194304], p)
     if wait != 0 -> move
     see = a[p + 10]
     if see == 0 -> move
-    if d < 64 -> ready
+    if d < 60 -> ready
     if kind == 3002 -> move
     if kind == 58 -> move
     if kind == 3006 -> move
@@ -273,10 +367,38 @@ fn sim_think(a: write u32[4194304], p)
     facing >>= 13
     p &= 4194288
     a[p + 2] = facing
+    windup = sim_windup(kind, d)
+    p &= 4194288
     a[p + 7] = 2
-    a[p + 8] = 8
+    a[p + 8] = windup
+    a[p + 11] = 0
     return
   link strike
+    if kind == 16 -> triple
+    if kind == 67 -> triple
+    if kind == 7 -> paired
+    if kind != 65 -> cooldown
+  link paired
+    p &= 4194288
+    shot = a[p + 11]
+    if shot != 0 -> cooldown
+    a[p + 11] = 1
+    a[p + 7] = 2
+    a[p + 8] = 4
+    sim_attack(a, p, kind, d)
+    return
+  link triple
+    p &= 4194288
+    shot = a[p + 11]
+    if shot >= 2 -> cooldown
+    shot += 1
+    a[p + 11] = shot
+    a[p + 7] = 2
+    gap = 24 if kind == 16 else 20
+    a[p + 8] = gap
+    sim_attack(a, p, kind, d)
+    return
+  link cooldown
     delay = sim_rng(a)
     delay &= 31
     delay += 32
@@ -443,14 +565,7 @@ fn game_tick(a: write u32[4194304], keys)
     if use == 0 -> weapon
     sim_use(a)
   link weapon
-    fire = keys & 64
-    if fire == 0 -> recharge
-    newshot = edge & 64
-    sim_shoot(a, newshot)
-    -> world
-  link recharge
-    pressure = sim_grant(a, 65582, 1, 100)
-  link world
+    sim_weapon_tic(a, keys)
     sim_world(a)
     sim_hazards(a)
     sim_readout(a)

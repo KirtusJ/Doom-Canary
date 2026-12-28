@@ -1,0 +1,27 @@
+{
+  "stage": "second",
+  "archive_sha256": "0c3c11c915ab713037b9b65509786aaddda7a7327fba3a5ed228af96d7c94982",
+  "archive_bytes": 67244224,
+  "elf_sha256": "b326478c822253fb603eb77b4d09e76914d80734c7186859ab151ac56f609263",
+  "trusted_entry_stubs_bytes": 57,
+  "canary_code_bytes": 61440,
+  "canary_module_sha256": "1fa7af3ef946150c4edbb8c8ffb2d17181cc32c92ec2d50682f7aba79a13b531",
+  "canary_code_sha256": "d70e63b99df0eb1fe97063332497f9e943b9a1d9db605168cec42bbd9968f3b4",
+  "assets_sha256": "7d58a4263377b7c261ed234978d47f5e78ce77fb60a9b488ff67022c77d3795f",
+  "payload_files": [
+    "./usr/bin/doom-canary",
+    "./usr/share/applications/doom-canary.desktop",
+    "./usr/share/icons/hicolor/scalable/apps/doom-canary.svg",
+    "./usr/share/doc/doom-canary/copyright",
+    "./usr/share/doc/doom-canary/README.md",
+    "./usr/share/doc/doom-canary/CREDITS.txt",
+    "./usr/share/doc/doom-canary/CREDITS-MUSIC.txt"
+  ],
+  "canary_rechecked": true,
+  "object_reproduced": true,
+  "text_unchanged": true,
+  "assets_unchanged": true,
+  "wx_segments": 0,
+  "nonexecutable_stack": true,
+  "relro": true
+}

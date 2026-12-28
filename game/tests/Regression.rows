@@ -486,3 +486,273 @@ fn qa_pad(a: write u32[4194304], d: read u8[67108864]) -> u64
   link stuck
     return 3
 
+
+# The expected debit tics come from post-P_Ticker samples of the supplied
+# Crispy 7.2.0 engine. Compare the entire trace, including no-shot tics.
+fn qa_pistol(a: write u32[4194304], d: read u8[67108864], map, tap, length) -> u64
+    unpack_level(a, d, map, 3)
+    game_reset(a)
+    now = 0
+    expected = 50
+    next = 19
+    if tap == 0 -> loop
+    next = tap + 4
+    if tap >= 15 -> loop
+    next = 1000
+  link loop
+    now += 1
+    keys = 0
+    if tap != 0 -> single
+    if now > 140 -> tick
+    if length != 55 -> sustained
+    if now > 50 -> tick
+  link sustained
+    keys = 64
+    -> tick
+  link single
+    if now != tap -> tick
+    keys = 64
+  link tick
+    game_tick(a, keys)
+    if now != next -> check
+    if now > 140 -> check
+    expected -= 1
+    next += 14
+    if tap == 0 -> check
+    next = 1000
+  link check
+    bullets = a[65554]
+    if bullets != expected -> mismatch
+    if now < length -> loop
+    return 0
+  link mismatch
+    return now
+
+fn qa_spawns(a: write u32[4194304], d: read u8[67108864]) -> u64
+    wrong = qa_pistol(a, d, 0, 0, 55)
+    if wrong != 0 -> held
+    wrong = qa_pistol(a, d, 0, 26, 46)
+    if wrong != 0 -> tap25
+    wrong = qa_pistol(a, d, 0, 1, 41)
+    if wrong != 0 -> early
+    wrong = qa_pistol(a, d, 0, 17, 37)
+    if wrong != 0 -> tap16
+    wrong = qa_pistol(a, d, 0, 0, 152)
+    if wrong != 0 -> e1
+    wrong = qa_pistol(a, d, 36, 0, 152)
+    if wrong != 0 -> map
+    return 0
+  link held
+    return 1
+  link tap25
+    return 2
+  link early
+    return 3
+  link tap16
+    return 4
+  link e1
+    return 5
+  link map
+    return 6
+
+
+fn qa_ready(a: write u32[4194304], w)
+    a[67000] = 0
+    a[67001] = 1
+    a[67002] = 0
+    a[67003] = 0
+    a[67004] = 3
+    a[67005] = 0
+    a[262144] = 0
+    a[262145] = 128
+    a[262149] = 0
+    game_reset(a)
+    a[65597] = 0
+    a[65542] = w
+    a[65553] = 2046
+    a[65554] = 200
+    a[65555] = 50
+    a[65556] = 50
+    a[65557] = 300
+    a[65570] = 300
+    return
+
+# An action changes the most recent shot timestamp. The oracle samples
+# every tic instead of accepting a matching total count at the end.
+fn qa_pattern(a: write u32[4194304], w, next, interval, held) -> u64
+    qa_ready(a, w)
+    now = 0
+  link loop
+    press = 64
+    if held != 0 -> tick
+    if now == 0 -> tick
+    press = 0
+  link tick
+    game_tick(a, press)
+    stamp = a[65576]
+    current = now + 1
+    if now != next -> quiet
+    if stamp != current -> error
+    next += interval
+    if held != 0 -> advance
+    if now != 0 -> stop
+    if w == 4 -> advance
+    if w == 8 -> advance
+  link stop
+    next = 1000
+    -> advance
+  link quiet
+    if stamp == current -> error
+  link advance
+    now += 1
+    if now < 109 -> loop
+    return 0
+  link error
+    return current
+
+fn qa_stock(a: write u32[4194304]) -> u64
+    mismatch = qa_pattern(a, 1, 4, 17, 0)
+    if mismatch == 0 -> held1
+    return 1
+  link held1
+    mismatch = qa_pattern(a, 1, 4, 17, 1)
+    if mismatch == 0 -> next1
+    return 11
+  link next1
+    mismatch = qa_pattern(a, 2, 4, 14, 0)
+    if mismatch == 0 -> held2
+    return 2
+  link held2
+    mismatch = qa_pattern(a, 2, 4, 14, 1)
+    if mismatch == 0 -> next2
+    return 12
+  link next2
+    mismatch = qa_pattern(a, 3, 3, 37, 0)
+    if mismatch == 0 -> held3
+    return 3
+  link held3
+    mismatch = qa_pattern(a, 3, 3, 37, 1)
+    if mismatch == 0 -> next3
+    return 13
+  link next3
+    mismatch = qa_pattern(a, 4, 0, 4, 0)
+    if mismatch == 0 -> held4
+    return 4
+  link held4
+    mismatch = qa_pattern(a, 4, 0, 4, 1)
+    if mismatch == 0 -> next4
+    return 14
+  link next4
+    mismatch = qa_pattern(a, 5, 8, 20, 0)
+    if mismatch == 0 -> held5
+    return 5
+  link held5
+    mismatch = qa_pattern(a, 5, 8, 20, 1)
+    if mismatch == 0 -> next5
+    return 15
+  link next5
+    mismatch = qa_pattern(a, 6, 0, 3, 0)
+    if mismatch == 0 -> held6
+    return 6
+  link held6
+    mismatch = qa_pattern(a, 6, 0, 3, 1)
+    if mismatch == 0 -> next6
+    return 16
+  link next6
+    mismatch = qa_pattern(a, 7, 30, 40, 0)
+    if mismatch == 0 -> held7
+    return 7
+  link held7
+    mismatch = qa_pattern(a, 7, 30, 40, 1)
+    if mismatch == 0 -> next7
+    return 17
+  link next7
+    mismatch = qa_pattern(a, 8, 0, 4, 0)
+    if mismatch == 0 -> held8
+    return 8
+  link held8
+    mismatch = qa_pattern(a, 8, 0, 4, 1)
+    if mismatch == 0 -> next8
+    return 18
+  link next8
+    mismatch = qa_pattern(a, 10, 3, 51, 0)
+    if mismatch == 0 -> held10
+    return 10
+  link held10
+    mismatch = qa_pattern(a, 10, 3, 51, 1)
+    if mismatch == 0 -> next10
+    return 20
+  link next10
+    return 0
+
+fn qa_ledger(a: write u32[4194304]) -> u64
+    qa_ready(a, 2)
+    a[65554] = 0
+    a[294912] = 0
+    a[294913] = 0
+    a[294915] = 2007
+    a[294916] = 2147483648
+    a[294917] = 0
+    sim_pickup(a, 294912)
+    bullets = a[65554]
+    if bullets != 5 -> amount
+    t = a[65550]
+    if t != 0 -> wrong
+    a[294915] = 2014
+    a[294916] = 7
+    sim_pickup(a, 294912)
+    items = a[65550]
+    if items != 1 -> wrong
+    a[294915] = 3006
+    a[294918] = 100
+    sim_hurt(a, 294912, 100)
+    kills = a[65549]
+    if kills != 0 -> soul
+    a[294915] = 3001
+    a[294918] = 60
+    sim_hurt(a, 294912, 60)
+    counted = a[65549]
+    if counted != 1 -> lost
+    return 0
+  link amount
+    return 1
+  link wrong
+    return 2
+  link soul
+    return 3
+  link lost
+    return 4
+
+fn qa_staircase(a: write u32[4194304]) -> u64
+    qa_ready(a, 2)
+    a[67000] = 3
+    a[67001] = 4
+    a[131076] = 0
+    a[131077] = 1
+    a[131092] = 1
+    a[131093] = 2
+    a[131108] = 2
+    a[131109] = 3
+    a[262146] = 4100
+    a[262154] = 4100
+    a[262162] = 4100
+    a[262170] = 4101
+    sim_start(a, 0, 5, 7)
+    first = a[330000]
+    if first != 8 -> low
+    second = a[330001]
+    if second != 16 -> mid
+    third = a[330002]
+    if third != 24 -> high
+    fourth = a[334099]
+    if fourth != 0 -> leak
+    return 0
+  link low
+    return 1
+  link mid
+    return 2
+  link high
+    return 3
+  link leak
+    return 4
+

@@ -1,0 +1,4 @@
+SPO1 Z weapon age
+ge 10 weapon -
+ge 63 age -
+goal ge 703 64 weapon * age + -
